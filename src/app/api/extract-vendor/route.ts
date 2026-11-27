@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { generateText, Output } from "ai";
-import { google } from "@ai-sdk/google";
 import { z } from "zod";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
+import { generateStructuredWithFallback } from "@/lib/gemini-runner";
 import {
   buildEmptyVendorSubmissions,
   getPresetsForDataset,
@@ -256,17 +255,10 @@ CRITICAL RULES:
       });
     }
 
-    const modelName = "gemini-2.5-flash";
-    const { output } = await generateText({
-      model: google(modelName),
+    const { output, modelUsed: modelName } = await generateStructuredWithFallback({
+      schema: ExtractionSchema,
       instructions: systemInstructions,
-      output: Output.object({ schema: ExtractionSchema }),
-      messages: [
-        {
-          role: "user",
-          content: userParts,
-        },
-      ],
+      userContent: userParts,
     });
 
     const presetBase =

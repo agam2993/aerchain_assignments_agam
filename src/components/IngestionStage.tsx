@@ -90,7 +90,11 @@ export function IngestionStage({
     const presetIds = vendors
       .filter((v) => datasetPresets.some((p) => p.vendorId === v.vendorId))
       .map((v) => v.vendorId);
-    await Promise.all(presetIds.map((id) => extractSingleVendor(id)));
+    // Run max 2 at a time to avoid concurrent Gemini rate-limit spikes
+    for (let i = 0; i < presetIds.length; i += 2) {
+      const batch = presetIds.slice(i, i + 2);
+      await Promise.all(batch.map((id) => extractSingleVendor(id)));
+    }
   }
 
   async function handleCustomUpload(e: React.ChangeEvent<HTMLInputElement>) {
