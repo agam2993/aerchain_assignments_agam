@@ -245,6 +245,7 @@ async function generatePacificRimAngledPhoto() {
     const escName = item.name.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     return `
       <rect x="44" y="${y - 22}" width="1012" height="31" fill="${bg}" />
+      <line x1="44" y1="${y + 9}" x2="1056" y2="${y + 9}" stroke="#cbd5e1" stroke-width="1" />
       <text x="56" y="${y}" font-family="Courier New, monospace" font-size="16" font-weight="bold" fill="#1e293b">${item.id}</text>
       <text x="148" y="${y}" font-family="Arial, sans-serif" font-size="15.5" fill="#1f2937">${escName}</text>
       <text x="640" y="${y}" font-family="Courier New, monospace" font-size="15" fill="#334155">${raw.uomLabel}</text>

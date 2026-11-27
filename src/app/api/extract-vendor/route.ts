@@ -180,7 +180,7 @@ CRITICAL RULES:
       const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
       userParts.push({
         type: "text",
-        text: `${catalogPrompt}\n\nRead the attached rate-card photo carefully (note: it may be angled or photographed on a desk). Extract every SKU row, billing UOM, USD/INR rate, and stamp/footnote conditions.`,
+        text: `${catalogPrompt}\n\nRead the attached rate-card photo carefully (note: it is photographed at an angle on a desk). Follow each row's horizontal border strictly from the SKU code on the left to its exact BILLING UOM and RATE (USD/INR) on the right—do not shift rows. Extract every SKU row, billing UOM, rate, and stamp/footnote conditions.`,
       });
       userParts.push({
         type: "file",
