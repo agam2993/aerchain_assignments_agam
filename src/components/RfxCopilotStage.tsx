@@ -23,13 +23,29 @@ interface Props {
   onDispatchAndContinue: () => void;
 }
 
-const SUGGESTED_RFX_PROMPTS = [
+const SUGGESTED_ITHW_PROMPTS = [
+  "Increase SKU-01 (14\" Core Ultra 7 Laptop) annual qty to 95 units and tighten target rate to ₹81,500.",
+  "Update payment terms target to Net 60 Days and raise Quality Pass Threshold to 80/100.",
+  "Add a mandatory compliance question for TCO Certified Gen-9 / Energy Star laptop sustainability (weight 10).",
+];
+
+const SUGGESTED_PKG_PROMPTS = [
   "Increase SKU-01 (18x14x12 5-Ply) annual qty to 75,000 and tighten target rate to ₹49.50.",
   "Update payment terms target to Net 60 Days and raise Quality Pass Threshold to 80/100.",
   "Add a mandatory compliance question for EPR (Extended Producer Responsibility) plastic-free certification (weight 10).",
 ];
 
 export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Props) {
+  const suggestedPrompts =
+    rfx.datasetId === "packaging" ? SUGGESTED_PKG_PROMPTS : SUGGESTED_ITHW_PROMPTS;
+  const subCategories = useMemo(
+    () => Array.from(new Set(rfx.lineItems.map((i) => i.subCategory))),
+    [rfx.lineItems]
+  );
+  const showWeightCol = useMemo(
+    () => rfx.lineItems.some((i) => i.weightKg != null),
+    [rfx.lineItems]
+  );
   const [input, setInput] = useState("");
   const [activeTab, setActiveTab] = useState<"items" | "questionnaire" | "terms">("items");
   const [categoryFilter, setCategoryFilter] = useState<SubCategory | "ALL">("ALL");
@@ -175,7 +191,7 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
                 Try modifying quantities, payment terms, quality pass thresholds, or adding compliance knockouts below—changes sync live to the right panel.
               </p>
               <div className="mt-3 flex flex-col gap-1.5">
-                {SUGGESTED_RFX_PROMPTS.map((prompt) => (
+                {suggestedPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
@@ -370,13 +386,12 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
                   onChange={(e) => setCategoryFilter(e.target.value as SubCategory | "ALL")}
                   className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
                 >
-                  <option value="ALL">All Sub-Categories (30)</option>
-                  <option value="5-Ply Master Cartons">5-Ply Master Cartons</option>
-                  <option value="3-Ply E-Commerce Boxes">3-Ply E-Commerce Boxes</option>
-                  <option value="Partitions, Pads & Rolls">Partitions, Pads &amp; Rolls</option>
-                  <option value="Tapes, Strapping & Export Liners">
-                    Tapes, Strapping &amp; Export Liners
-                  </option>
+                  <option value="ALL">All Sub-Categories ({rfx.lineItems.length})</option>
+                  {subCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -387,7 +402,7 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
                       <th className="px-3 py-2">SKU</th>
                       <th className="px-3 py-2">Item &amp; Spec</th>
                       <th className="px-3 py-2">UOM</th>
-                      <th className="px-3 py-2 text-right">Wt (kg)</th>
+                      {showWeightCol && <th className="px-3 py-2 text-right">Wt (kg)</th>}
                       <th className="px-3 py-2 text-right">Annual Qty</th>
                       <th className="px-3 py-2 text-right">FY25 Rate</th>
                       <th className="px-3 py-2 text-right">Target</th>
@@ -406,17 +421,19 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
                         <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                           {item.standardUom}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono text-slate-600">
-                          {item.weightKg != null ? item.weightKg.toFixed(2) : "—"}
-                        </td>
+                        {showWeightCol && (
+                          <td className="px-3 py-2 text-right font-mono text-slate-600">
+                            {item.weightKg != null ? item.weightKg.toFixed(2) : "—"}
+                          </td>
+                        )}
                         <td className="px-3 py-2 text-right font-mono text-slate-800">
                           {item.annualQty.toLocaleString("en-IN")}
                         </td>
                         <td className="px-3 py-2 text-right font-mono text-slate-600">
-                          ₹{item.lastYearRateInr.toFixed(2)}
+                          ₹{item.lastYearRateInr.toLocaleString("en-IN")}
                         </td>
                         <td className="px-3 py-2 text-right font-mono font-semibold text-emerald-700">
-                          ₹{item.targetRateInr.toFixed(2)}
+                          ₹{item.targetRateInr.toLocaleString("en-IN")}
                         </td>
                       </tr>
                     ))}

@@ -16,7 +16,7 @@ import {
   getEffectiveUnitPrice,
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
-import { INITIAL_RFX } from "@/lib/rfx-data";
+import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { ChartSeriesSpec, RfxDocument, SubCategory, VendorSubmission } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -24,7 +24,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const {
     messages,
-    rfx = INITIAL_RFX,
+    rfx = INITIAL_ITHW_RFX,
     vendors = [],
   }: {
     messages: UIMessage[];
@@ -41,8 +41,8 @@ CRITICAL INTEGRITY RULES:
 2. Explicitly call out "ugly edges" and trust caveats whenever relevant:
    - Missing lines (e.g., partial 27/30 quotes where raw quoted spend looks artificially low until imputed).
    - Quality knockouts (vendors failing mandatory BST COA or scoring <${rfx.qualityPassThreshold}/100).
-   - Assumed/derived cells (e.g., ₹/kg converted using nominal weight, "same as last year" assumptions, estimated freight, USD FX rate ₹${rfx.fxAssumptions.USD_TO_INR}).
-   - Buried commercial footnotes (volume rebates contingent on ₹75L/qtr off-take, tooling fees, Net-15 vs Net-45 payment terms).
+   - Assumed/derived cells (e.g., relative rules like "-4% vs last year" or "₹/kg", "same as last year" assumptions, estimated freight, USD FX rate ₹${rfx.fxAssumptions.USD_TO_INR}).
+   - Buried commercial footnotes (volume rebates contingent on annual off-take, BIOS imaging / tooling fees, Net-15 vs Net-45 payment terms).
 3. Whenever a comparison, vendor breakdown, or savings comparison benefits from a visual chart, call 'render_chart' in addition to your written table/analysis.
 4. Format currency clearly in Indian notation (₹ Lakhs / ₹ Crore and ₹/unit) and present crisp tables and executive recommendations a VP of Procurement can sign off on.
 5. Current state: ${extractedCount} of ${vendors.length} vendors extracted.`;
@@ -80,14 +80,9 @@ CRITICAL INTEGRITY RULES:
           "Inspect line-item level normalized unit prices, variance vs last year, cheapest vendor per line, or flagged/assumed/missing cells.",
         inputSchema: z.object({
           subCategory: z
-            .enum([
-              "ALL",
-              "5-Ply Master Cartons",
-              "3-Ply E-Commerce Boxes",
-              "Partitions, Pads & Rolls",
-              "Tapes, Strapping & Export Liners",
-            ])
-            .optional(),
+            .string()
+            .optional()
+            .describe("Sub-category name from the RFx or 'ALL'"),
           onlyFlaggedOrAssumed: z.boolean().optional(),
           onlyQualityClearedVendors: z.boolean().optional(),
           skuIds: z.array(z.string()).optional(),
@@ -161,14 +156,9 @@ CRITICAL INTEGRITY RULES:
           ]),
           excludeVendorIds: z.array(z.string()).optional(),
           subCategoryFilter: z
-            .enum([
-              "ALL",
-              "5-Ply Master Cartons",
-              "3-Ply E-Commerce Boxes",
-              "Partitions, Pads & Rolls",
-              "Tapes, Strapping & Export Liners",
-            ])
-            .optional(),
+            .string()
+            .optional()
+            .describe("Sub-category name from the RFx or 'ALL'"),
           usdToInrOverride: z
             .number()
             .optional()

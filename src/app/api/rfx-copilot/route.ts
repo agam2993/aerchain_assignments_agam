@@ -9,7 +9,7 @@ import {
 } from "ai";
 import { google } from "@ai-sdk/google";
 import { z } from "zod";
-import { INITIAL_RFX } from "@/lib/rfx-data";
+import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { RfxDocument } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -17,7 +17,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const {
     messages,
-    rfx = INITIAL_RFX,
+    rfx = INITIAL_ITHW_RFX,
   }: { messages: UIMessage[]; rfx?: RfxDocument } = await req.json();
 
   const skuSnapshot = rfx.lineItems

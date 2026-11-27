@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { RfxDocument, VendorSubmission } from "@/lib/types";
-import { VENDOR_PRESETS } from "@/lib/vendor-presets";
+import { getPresetsForDataset } from "@/lib/vendor-presets";
 
 interface Props {
   rfx: RfxDocument;
@@ -58,6 +58,7 @@ export function IngestionStage({
   const [emailPreviewText, setEmailPreviewText] = useState<string | null>(null);
   const [customUploading, setCustomUploading] = useState(false);
 
+  const datasetPresets = getPresetsForDataset(rfx.datasetId ?? "ithw");
   const extractedCount = vendors.filter((v) => v.extractionMeta.mode !== "not_extracted").length;
   const anyExtracting = Object.values(extractingIds).some(Boolean);
 
@@ -68,7 +69,7 @@ export function IngestionStage({
       const res = await fetch("/api/extract-vendor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vendorId, rfx }),
+        body: JSON.stringify({ vendorId, datasetId: rfx.datasetId ?? "ithw", rfx }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -87,7 +88,7 @@ export function IngestionStage({
 
   async function extractAllVendors() {
     const presetIds = vendors
-      .filter((v) => VENDOR_PRESETS.some((p) => p.vendorId === v.vendorId))
+      .filter((v) => datasetPresets.some((p) => p.vendorId === v.vendorId))
       .map((v) => v.vendorId);
     await Promise.all(presetIds.map((id) => extractSingleVendor(id)));
   }
@@ -184,7 +185,7 @@ export function IngestionStage({
       {/* Vendor Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {vendors.map((v) => {
-          const preset = VENDOR_PRESETS.find((p) => p.vendorId === v.vendorId);
+          const preset = datasetPresets.find((p) => p.vendorId === v.vendorId);
           const isExtracting = !!extractingIds[v.vendorId];
           const err = errors[v.vendorId];
           const quotedCount = Object.values(v.cells).filter((c) => c.status !== "missing").length;

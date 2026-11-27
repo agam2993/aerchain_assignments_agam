@@ -87,6 +87,11 @@ export function ComparisonMatrixStage({
   const [inspected, setInspected] = useState<{ vendorId: string; skuId: string } | null>(null);
   const [overrideInput, setOverrideInput] = useState<string>("");
 
+  const subCategories = useMemo(
+    () => Array.from(new Set(rfx.lineItems.map((i) => i.subCategory))),
+    [rfx.lineItems]
+  );
+
   const metrics = useMemo(
     () => vendors.map((v) => computeVendorMetrics(v, rfx)),
     [vendors, rfx]
@@ -278,13 +283,12 @@ export function ComparisonMatrixStage({
                   onChange={(e) => setSubCategory(e.target.value as SubCategory | "ALL")}
                   className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs"
                 >
-                  <option value="ALL">All Sub-Categories (30)</option>
-                  <option value="5-Ply Master Cartons">5-Ply Master Cartons</option>
-                  <option value="3-Ply E-Commerce Boxes">3-Ply E-Commerce Boxes</option>
-                  <option value="Partitions, Pads & Rolls">Partitions, Pads &amp; Rolls</option>
-                  <option value="Tapes, Strapping & Export Liners">
-                    Tapes, Strapping &amp; Export Liners
-                  </option>
+                  <option value="ALL">All Sub-Categories ({rfx.lineItems.length})</option>
+                  {subCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </select>
 
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1">

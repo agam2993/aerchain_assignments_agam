@@ -6,10 +6,14 @@ import { google } from "@ai-sdk/google";
 import { z } from "zod";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
-import { INITIAL_RFX } from "@/lib/rfx-data";
-import { VENDOR_PRESETS, buildEmptyVendorSubmissions } from "@/lib/vendor-presets";
+import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
+import {
+  buildEmptyVendorSubmissions,
+  getPresetsForDataset,
+} from "@/lib/vendor-presets";
 import {
   CellTrustStatus,
+  DatasetId,
   NormalizedQuoteCell,
   RfxDocument,
   VendorSubmission,
@@ -23,19 +27,33 @@ const ExtractionSchema = z.object({
     currencyQuoted: z.string(),
     paymentTerms: z.string(),
     freightClause: z.string(),
-    freightAdjustmentPct: z.number().describe("Numeric percentage e.g. 4.0 for +4% freight, 0 if FOR/included"),
+    freightAdjustmentPct: z
+      .number()
+      .describe("Numeric percentage e.g. 2.5 for +2.5% freight, 0 if FOR/included"),
     rebateClause: z.string(),
-    rebatePctOnEligibleLines: z.number().describe("Numeric rebate % e.g. 3.5 for 3.5% rebate, 0 if none"),
-    rebateAppliesToSkus: z.array(z.string()).describe("SKU IDs eligible for rebate, empty if none"),
-    toolingFeePerPcInr: z.number().describe("Extra tooling charge per piece in INR, 0 if none"),
-    toolingAppliesToSkus: z.array(z.string()).describe("SKU IDs where tooling surcharge applies"),
+    rebatePctOnEligibleLines: z
+      .number()
+      .describe("Numeric rebate % e.g. 4.0 for 4% rebate, 0 if none"),
+    rebateAppliesToSkus: z
+      .array(z.string())
+      .describe("SKU IDs eligible for rebate, empty if none"),
+    toolingFeePerPcInr: z
+      .number()
+      .describe(
+        "Extra per-unit staging/BIOS-imaging/tooling surcharge in INR (e.g. 1850 or 1.20), 0 if none"
+      ),
+    toolingFeeLabel: z
+      .string()
+      .describe("Short label e.g. 'BIOS imaging' or 'tooling', empty if none"),
+    toolingAppliesToSkus: z
+      .array(z.string())
+      .describe("SKU IDs where extra per-unit staging/tooling surcharge applies"),
     leadTimeDays: z.number(),
     gstNote: z.string(),
   }),
   qualitySignals: z.object({
-    hasIso9001: z.boolean(),
-    hasFsc: z.boolean(),
-    hasBatchBstCoa: z.boolean(),
+    hasPrimaryComplianceCert: z.boolean(),
+    hasSecondaryRegulatoryCert: z.boolean(),
     mandatoryKnockoutFailed: z.boolean(),
     knockoutReason: z.string().nullable(),
     estimatedScore: z.number().min(0).max(100),
@@ -46,11 +64,40 @@ const ExtractionSchema = z.object({
       skuId: z.string().describe("Matching RFx SKU ID like SKU-01"),
       quoted: z.boolean().describe("False if explicitly omitted or not quoted"),
       rawQuotedText: z.string().nullable(),
-      rawUnitPrice: z.number().nullable().describe("Raw numeric price as written in quote (e.g. 55.00 for $55/100pcs, 42 for ₹42/kg)"),
+      rawUnitPrice: z
+        .number()
+        .nullable()
+        .describe(
+          "Raw numeric price written in document BEFORE dividing by pack/10/20/100 or multiplying by FX. Null or lastYear if relative."
+        ),
       rawCurrency: z.enum(["INR", "USD"]).nullable(),
-      rawUom: z.string().nullable().describe("e.g. 'per box', 'per 100 pcs', 'per case (24 rolls)', 'per kg', 'same as last year'"),
-      uomType: z.enum(["standard_unit", "per_n_pcs", "per_kg", "same_as_last_year", "missing"]),
-      uomDivisor: z.number().nullable().describe("If per_n_pcs (e.g. per 100 pcs or case of 24), the divisor N; otherwise 1 or null"),
+      rawUom: z
+        .string()
+        .nullable()
+        .describe(
+          "e.g. 'per unit', 'per carton (10 units)', 'per tray (20 units)', 'per 100 pcs', 'per kg', 'same as last year'"
+        ),
+      uomType: z.enum([
+        "standard_unit",
+        "per_n_pcs",
+        "per_kg",
+        "same_as_last_year",
+        "pct_off_last_year",
+        "flat_off_last_year",
+        "missing",
+      ]),
+      uomDivisor: z
+        .number()
+        .nullable()
+        .describe(
+          "CRITICAL: Compare quoted UOM vs RFx StandardUOM! If RFx StandardUOM is 'per unit' and quote says 'per carton (10 units)' or 'per tray (20 units)' or 'per lot (50 units)', set uomDivisor=10/20/50. If RFx StandardUOM already IS 'per pack' or 'per box' matching 'per pack (4 pcs)' / 'per box (20 cords)', set uomDivisor=1!"
+        ),
+      relativeAdjustmentValue: z
+        .number()
+        .nullable()
+        .describe(
+          "For pct_off_last_year: signed % e.g. -4 for '4% below last year'. For flat_off_last_year: signed INR e.g. -1200 for '₹1,200 off last year'."
+        ),
       confidence: z.number().min(0).max(1),
       sourceExcerpt: z.string(),
       sourceLocation: z.string(),
@@ -98,10 +145,11 @@ export async function POST(req: Request) {
   try {
     const contentType = req.headers.get("content-type") || "";
     let vendorId = "CUSTOM";
+    let datasetId: DatasetId = "ithw";
     let customVendorName = "Uploaded Vendor";
     let fileName = "";
     let fileBuffer: Buffer;
-    let rfx: RfxDocument = INITIAL_RFX;
+    let rfx: RfxDocument = INITIAL_ITHW_RFX;
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -117,17 +165,27 @@ export async function POST(req: Request) {
       if (typeof rfxJson === "string" && rfxJson.trim()) {
         rfx = JSON.parse(rfxJson) as RfxDocument;
       }
+      datasetId = rfx.datasetId ?? (rfx.id.includes("PKG") ? "packaging" : "ithw");
     } else {
-      const body = (await req.json()) as { vendorId: string; rfx?: RfxDocument };
+      const body = (await req.json()) as {
+        vendorId: string;
+        datasetId?: DatasetId;
+        rfx?: RfxDocument;
+      };
       vendorId = body.vendorId;
       if (body.rfx) rfx = body.rfx;
-      const preset = VENDOR_PRESETS.find((v) => v.vendorId === vendorId);
+      datasetId =
+        body.datasetId ?? rfx.datasetId ?? (rfx.id.includes("PKG") ? "packaging" : "ithw");
+
+      const presets = getPresetsForDataset(datasetId);
+      const preset = presets.find((v) => v.vendorId === vendorId);
       if (!preset) {
         return NextResponse.json({ error: `Unknown vendorId: ${vendorId}` }, { status: 400 });
       }
       fileName = preset.fileName;
       customVendorName = preset.vendorName;
-      const fullPath = path.join(process.cwd(), "public", "sample-quotes", preset.fileName);
+      const folder = datasetId === "ithw" ? "sample-quotes-ithw" : "sample-quotes";
+      const fullPath = path.join(process.cwd(), "public", folder, preset.fileName);
       fileBuffer = fs.readFileSync(fullPath);
     }
 
@@ -135,27 +193,30 @@ export async function POST(req: Request) {
     const rfxContextCatalog = rfx.lineItems
       .map(
         (item) =>
-          `${item.id} | ${item.name} | SubCat: ${item.subCategory} | StandardUOM: ${item.standardUom} | WeightKg: ${item.weightKg ?? "N/A"} | LastYearINR: ${item.lastYearRateInr}`
+          `${item.id} | ${item.name} | SubCat: ${item.subCategory} | StandardUOM: ${item.standardUom} | WeightKg: ${item.weightKg ?? "N/A"} | PcsPerPack: ${item.pcsPerPack ?? "N/A"} | LastYearINR: ${item.lastYearRateInr}`
       )
       .join("\n");
 
     const systemInstructions = `You are an expert procurement quote ingestion & normalization AI for Aerchain.
-Your job is to extract EVERY commercial term, quality compliance signal, and line-item price from the vendor's raw submission — accurately capturing messy edge cases (footnotes, buried rebates, tooling fees, freight surcharges, USD currency, 'per 100 pcs' or 'per case' UOMs, '₹/kg' pricing, 'same as last year' references, and omitted/unquoted SKUs).
+Your job is to extract EVERY commercial term, quality/compliance signal, and line-item price from the vendor's raw submission — accurately capturing messy edge cases (footnotes, buried rebates, BIOS imaging/tooling fees, freight surcharges, USD currency, mismatched pack/carton/tray/lot UOMs, relative email rules like '4% below last year' or '₹1,200 off last year' or 'same as last year', '₹/kg' pricing, and omitted/unquoted SKUs).
 
 CRITICAL RULES:
 1. NEVER invent or guess a price for an omitted SKU. If a vendor omitted or explicitly excluded an SKU (e.g. quoted 27 of 30 lines), set quoted=false, uomType='missing', rawUnitPrice=null.
 2. Return ALL 30 SKU IDs (SKU-01 through SKU-30) in the 'lines' array.
-3. For rawUnitPrice, extract the exact raw number written in the document BEFORE dividing by pack/100pcs or multiplying by FX or weight. Example: "$55.00 USD per 100 pcs" -> rawUnitPrice=55, rawCurrency="USD", uomType="per_n_pcs", uomDivisor=100.
-4. If quoted per kg (e.g. "₹42/kg for 5-ply"), set rawUnitPrice=42, rawCurrency="INR", uomType="per_kg".
-5. If referencing "same as last year", set uomType="same_as_last_year", rawCurrency="INR", rawUnitPrice=LastYearINR from the RFx catalog.
-6. Read footnotes, cover sheets, and email caveats carefully for freight %, volume rebates, tooling fees, payment terms, and missing quality certs (like missing batch BST COA).`;
+3. For rawUnitPrice, extract the exact raw number written in the document BEFORE dividing by carton/tray/lot or multiplying by FX. Example: "$1360.00 USD per carton (10 units)" when RFx StandardUOM is "per unit" -> rawUnitPrice=1360, rawCurrency="USD", uomType="per_n_pcs", uomDivisor=10.
+   HOWEVER, if RFx StandardUOM is ALREADY "per pack" or "per box" (e.g. "Pack of 4" or "Box of 20" or "Pack of 10") and the quote says "per pack (4 pcs)" or "per box (20 cords)" or "per pack (10 keys)", set uomType="standard_unit", uomDivisor=1!
+4. If quoted per kg (e.g. "₹42/kg"), set rawUnitPrice=42, rawCurrency="INR", uomType="per_kg".
+5. If referencing "same as last year", set uomType="same_as_last_year", rawCurrency="INR", rawUnitPrice=LastYearINR.
+6. If referencing "% below last year" (e.g. "4% below last year"), set uomType="pct_off_last_year", relativeAdjustmentValue=-4, rawCurrency="INR".
+7. If referencing "₹X flat off last year" (e.g. "₹1,200 off last year"), set uomType="flat_off_last_year", relativeAdjustmentValue=-1200, rawCurrency="INR".
+8. Read footnotes, cover sheets, and email caveats carefully for freight %, volume rebates, BIOS imaging / tooling fees, payment terms, and missing compliance letters (OEM MAF, BIS CRS, EPR, or BST COA).`;
 
     const userParts: Array<
       | { type: "text"; text: string }
       | { type: "file"; mediaType: string; data: Buffer }
     > = [];
 
-    const catalogPrompt = `RFX REFERENCE CATALOG (${rfx.id}, FX assumption: 1 USD = ₹${rfx.fxAssumptions.USD_TO_INR}):\n${rfxContextCatalog}\n\nExtract the vendor quote from the attached submission (${fileName}).`;
+    const catalogPrompt = `RFX REFERENCE CATALOG (${rfx.id} — ${rfx.category}, FX assumption: 1 USD = ₹${rfx.fxAssumptions.USD_TO_INR}):\n${rfxContextCatalog}\n\nExtract the vendor quote from the attached submission (${fileName}).`;
 
     if (ext === ".xlsx") {
       const parsedText = await parseExcelToPromptText(fileBuffer);
@@ -208,13 +269,13 @@ CRITICAL RULES:
       ],
     });
 
-    // Deterministically normalize every extracted line against RFx standard UOM, INR FX, freight, rebates & tooling
     const presetBase =
-      buildEmptyVendorSubmissions().find((v) => v.vendorId === vendorId) ?? null;
+      buildEmptyVendorSubmissions(datasetId).find((v) => v.vendorId === vendorId) ?? null;
     const fxRate = rfx.fxAssumptions.USD_TO_INR;
     const rebateSet = new Set(output.commercialTerms.rebateAppliesToSkus);
     const toolingSet = new Set(output.commercialTerms.toolingAppliesToSkus);
     const freightMult = 1 + (output.commercialTerms.freightAdjustmentPct || 0) / 100;
+    const feeLabel = output.commercialTerms.toolingFeeLabel || "staging/tooling";
 
     const extractedBySku = new Map(output.lines.map((l) => [l.skuId.toUpperCase(), l]));
     const cells: Record<string, NormalizedQuoteCell> = {};
@@ -235,7 +296,9 @@ CRITICAL RULES:
           status: "missing",
           sourceExcerpt: extLine?.sourceExcerpt || "SKU omitted from vendor quote.",
           sourceLocation: extLine?.sourceLocation || fileName,
-          ambiguityNote: extLine?.ambiguityNote ?? "Partial quote — missing line imputed at baseline in full-basket totals.",
+          ambiguityNote:
+            extLine?.ambiguityNote ??
+            "Partial quote — missing line imputed at FY25 baseline in full-basket totals.",
         };
         continue;
       }
@@ -247,7 +310,22 @@ CRITICAL RULES:
       if (extLine.uomType === "same_as_last_year") {
         baseInr = item.lastYearRateInr;
         status = "assumed";
-        formulaSteps.push(`FY25-26 baseline ₹${baseInr.toFixed(2)}`);
+        formulaSteps.push(`FY25-26 baseline ₹${baseInr.toLocaleString("en-IN")}`);
+      } else if (extLine.uomType === "pct_off_last_year") {
+        const pct = extLine.relativeAdjustmentValue ?? 0;
+        const mult = 1 + pct / 100;
+        baseInr = +(item.lastYearRateInr * mult).toFixed(2);
+        status = "assumed";
+        formulaSteps.push(
+          `₹${item.lastYearRateInr.toLocaleString("en-IN")} × ${mult.toFixed(2)} (${pct}% vs FY25)`
+        );
+      } else if (extLine.uomType === "flat_off_last_year") {
+        const delta = extLine.relativeAdjustmentValue ?? 0;
+        baseInr = +(item.lastYearRateInr + delta).toFixed(2);
+        status = "assumed";
+        formulaSteps.push(
+          `₹${item.lastYearRateInr.toLocaleString("en-IN")} ${delta >= 0 ? "+" : "-"} ₹${Math.abs(delta).toLocaleString("en-IN")}`
+        );
       } else if (extLine.uomType === "per_kg") {
         const kgRate = extLine.rawUnitPrice ?? 0;
         const weight = item.weightKg ?? 1;
@@ -256,18 +334,24 @@ CRITICAL RULES:
         formulaSteps.push(`₹${kgRate}/kg × ${weight} kg = ₹${baseInr.toFixed(2)}`);
       } else {
         const rawVal = extLine.rawUnitPrice ?? 0;
-        const divisor = extLine.uomType === "per_n_pcs" && extLine.uomDivisor && extLine.uomDivisor > 1 ? extLine.uomDivisor : 1;
+        const divisor =
+          extLine.uomType === "per_n_pcs" && extLine.uomDivisor && extLine.uomDivisor > 1
+            ? extLine.uomDivisor
+            : 1;
         const fxMult = extLine.rawCurrency === "USD" ? fxRate : 1;
         baseInr = +((rawVal / divisor) * fxMult).toFixed(2);
 
         if (extLine.rawCurrency === "USD" || divisor > 1) {
           status = "converted";
-          const rawSym = extLine.rawCurrency === "USD" ? `$${rawVal.toFixed(2)}` : `₹${rawVal.toFixed(2)}`;
+          const rawSym =
+            extLine.rawCurrency === "USD"
+              ? `$${rawVal.toFixed(2)}`
+              : `₹${rawVal.toLocaleString("en-IN")}`;
           const divTxt = divisor > 1 ? ` ÷ ${divisor}` : "";
           const fxTxt = extLine.rawCurrency === "USD" ? ` × ₹${fxRate.toFixed(2)}/USD` : "";
-          formulaSteps.push(`${rawSym}${divTxt}${fxTxt} = ₹${baseInr.toFixed(2)}`);
+          formulaSteps.push(`${rawSym}${divTxt}${fxTxt} = ₹${baseInr.toLocaleString("en-IN")}`);
         } else {
-          formulaSteps.push(`₹${baseInr.toFixed(2)}`);
+          formulaSteps.push(`₹${baseInr.toLocaleString("en-IN")}`);
         }
       }
 
@@ -281,13 +365,17 @@ CRITICAL RULES:
 
       if ((output.commercialTerms.freightAdjustmentPct || 0) > 0) {
         effectiveInr = effectiveInr * freightMult;
-        formulaSteps.push(`× ${freightMult.toFixed(3)} (+${output.commercialTerms.freightAdjustmentPct}% freight)`);
+        formulaSteps.push(
+          `× ${freightMult.toFixed(3)} (+${output.commercialTerms.freightAdjustmentPct}% freight)`
+        );
       }
 
       if (toolingSet.has(item.id) && output.commercialTerms.toolingFeePerPcInr > 0) {
         effectiveInr = effectiveInr + output.commercialTerms.toolingFeePerPcInr;
         if (status === "verified") status = "converted";
-        formulaSteps.push(`+ ₹${output.commercialTerms.toolingFeePerPcInr.toFixed(2)} tooling`);
+        formulaSteps.push(
+          `+ ₹${output.commercialTerms.toolingFeePerPcInr.toLocaleString("en-IN")} ${feeLabel}`
+        );
       }
 
       effectiveInr = +effectiveInr.toFixed(2);
@@ -303,7 +391,7 @@ CRITICAL RULES:
         rawUom: extLine.rawUom,
         normalizedUnitPriceInr: baseInr,
         effectiveLandedUnitPriceInr: effectiveInr,
-        conversionFormula: `${formulaSteps.join(" ")} = ₹${effectiveInr.toFixed(2)}`,
+        conversionFormula: `${formulaSteps.join(" ")} = ₹${effectiveInr.toLocaleString("en-IN")}`,
         confidence: extLine.confidence,
         status,
         sourceExcerpt: extLine.sourceExcerpt,
@@ -322,6 +410,7 @@ CRITICAL RULES:
 
     const vendorResult: VendorSubmission = {
       vendorId,
+      datasetId,
       vendorName: presetBase?.vendorName ?? (output.vendorNameDetected || customVendorName),
       shortName: presetBase?.shortName ?? customVendorName.split(" ").slice(0, 2).join(" "),
       city: presetBase?.city ?? "Uploaded Vendor",
@@ -342,7 +431,8 @@ CRITICAL RULES:
                 : "email"),
       fileName,
       filePath: presetBase?.filePath ?? "",
-      rawSummaryNote: presetBase?.rawSummaryNote ?? `Live uploaded file (${fileName}) parsed by Gemini.`,
+      rawSummaryNote:
+        presetBase?.rawSummaryNote ?? `Live uploaded file (${fileName}) parsed by Gemini.`,
       commercialTermsExtracted: {
         currencyQuoted: output.commercialTerms.currencyQuoted,
         paymentTerms: output.commercialTerms.paymentTerms,
@@ -352,7 +442,7 @@ CRITICAL RULES:
         rebatePctOnEligibleLines: output.commercialTerms.rebatePctOnEligibleLines,
         toolingFeePerPcNote:
           output.commercialTerms.toolingFeePerPcInr > 0
-            ? `₹${output.commercialTerms.toolingFeePerPcInr.toFixed(2)}/pc on ${output.commercialTerms.toolingAppliesToSkus.join(", ")}`
+            ? `₹${output.commercialTerms.toolingFeePerPcInr.toLocaleString("en-IN")}/unit (${feeLabel}) on ${output.commercialTerms.toolingAppliesToSkus.join(", ")}`
             : "None",
         leadTimeDays: output.commercialTerms.leadTimeDays,
         gstNote: output.commercialTerms.gstNote,

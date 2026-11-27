@@ -5,13 +5,13 @@ import {
   getEffectiveUnitPrice,
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
-import { INITIAL_RFX } from "@/lib/rfx-data";
+import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { RfxDocument, VendorSubmission } from "@/lib/types";
 
 export async function POST(req: Request) {
   try {
     const {
-      rfx = INITIAL_RFX,
+      rfx = INITIAL_ITHW_RFX,
       vendors = [],
       scenarioMode = "quality_gated_split",
     }: {

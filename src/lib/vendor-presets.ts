@@ -1,4 +1,5 @@
-import { RFX_LINE_ITEMS } from "./rfx-data";
+import { INITIAL_RFX, RFX_LINE_ITEMS } from "./rfx-data";
+import { INITIAL_ITHW_RFX, ITHW_LINE_ITEMS } from "./ithw-data";
 import {
   VENDOR_1_APEX_RATES_INR,
   VENDOR_2_KAVERI_RATES_INR,
@@ -7,10 +8,19 @@ import {
   VENDOR_QUESTIONNAIRE_SCORES,
   getShreeGaneshDerivedRateInr,
 } from "./sample-vendor-rates";
-import { NormalizedQuoteCell, VendorSubmission } from "./types";
+import {
+  ITHW_V1_MERIDIAN_RATES_INR,
+  ITHW_V2_SAHYADRI_RATES_INR,
+  ITHW_V3_DECCAN_RATES_INR,
+  ITHW_V4_APEXGLOBAL_RAW,
+  ITHW_QUESTIONNAIRE_SCORES,
+  getBharatMicroTechDerivedRateInr,
+} from "./ithw-vendor-rates";
+import { DatasetId, NormalizedQuoteCell, RfxDocument, VendorSubmission } from "./types";
 
 export interface VendorProfilePreset {
   vendorId: string;
+  datasetId: DatasetId;
   vendorName: string;
   shortName: string;
   city: string;
@@ -25,9 +35,98 @@ export interface VendorProfilePreset {
   uglyEdgeTag: string;
 }
 
+export const ITHW_VENDOR_PRESETS: VendorProfilePreset[] = [
+  {
+    vendorId: "V1",
+    datasetId: "ithw",
+    vendorName: "Meridian TechSystems Pvt. Ltd.",
+    shortName: "Meridian Tech",
+    city: "Bengaluru, KA",
+    contactPerson: "Siddharth Kulkarni",
+    contactEmail: "siddharth.k@meridiantech.in",
+    channel: "Email Attachment (.xlsx)",
+    receivedAt: "2026-11-20T14:22:00+05:30",
+    format: "xlsx",
+    fileName: "meridian-ithw-quote.xlsx",
+    filePath: "/sample-quotes-ithw/meridian-ithw-quote.xlsx",
+    rawSummaryNote:
+      "3-tab workbook ignoring RFx template headers; formulas in Extended Value; +2.5% insured transit & staging surcharge in Tab 3.",
+    uglyEdgeTag: "Off-Template Multi-Tab Excel + Tab-3 Logistics (+2.5%)",
+  },
+  {
+    vendorId: "V2",
+    datasetId: "ithw",
+    vendorName: "Sahyadri Enterprise IT Solutions",
+    shortName: "Sahyadri IT",
+    city: "Mumbai, MH",
+    contactPerson: "Pranav Kulkarni",
+    contactEmail: "enterprise@sahyadri-it.in",
+    channel: "Email Attachment (.pdf)",
+    receivedAt: "2026-11-21T11:08:00+05:30",
+    format: "pdf",
+    fileName: "sahyadri-ithw-quote.pdf",
+    filePath: "/sample-quotes-ithw/sahyadri-ithw-quote.pdf",
+    rawSummaryNote:
+      "2-page letterhead PDF; Page 2 footnotes bury -4.0% rebate on SKU-01..14, +₹1,850/unit BIOS imaging fee on SKU-01..08, and +1.5% freight.",
+    uglyEdgeTag: "PDF Footnote Rebate (-4%) & BIOS Imaging (+₹1,850)",
+  },
+  {
+    vendorId: "V3",
+    datasetId: "ithw",
+    vendorName: "Deccan Infotech & Peripherals",
+    shortName: "Deccan Infotech",
+    city: "Hyderabad, TS",
+    contactPerson: "Kavitha Nair",
+    contactEmail: "kavitha@deccaninfotech.in",
+    channel: "Email Attachment (.docx)",
+    receivedAt: "2026-11-23T16:45:00+05:30",
+    format: "docx",
+    fileName: "deccan-infotech-proposal.docx",
+    filePath: "/sample-quotes-ithw/deccan-infotech-proposal.docx",
+    rawSummaryNote:
+      "Commercial rates written inside narrative Word paragraphs (FOR destination, 0% extra freight); omits 3 specialty SKUs (27/30 quoted).",
+    uglyEdgeTag: "Narrative Prose Word Doc + Partial Quote (27/30)",
+  },
+  {
+    vendorId: "V4",
+    datasetId: "ithw",
+    vendorName: "Apex Global Hardware Direct",
+    shortName: "Apex Global",
+    city: "Singapore / Chennai Bonded",
+    contactPerson: "R. Subramanian",
+    contactEmail: "exports@apexglobalhw.com",
+    channel: "WhatsApp / Mobile Photo (.jpg)",
+    receivedAt: "2026-11-25T19:15:00+05:30",
+    format: "jpg",
+    fileName: "apex-global-ratecard-angled.jpg",
+    filePath: "/sample-quotes-ithw/apex-global-ratecard-angled.jpg",
+    rawSummaryNote:
+      "Angled phone snapshot in USD + mixed UOMs ('per carton 10 units', 'per tray 20 units', 'per lot 50 units'). Failed mandatory MAF & BIS CRS.",
+    uglyEdgeTag: "Angled Photo + USD + UOM Mismatch + MAF/BIS Fail",
+  },
+  {
+    vendorId: "V5",
+    datasetId: "ithw",
+    vendorName: "Bharat MicroTech Distributors",
+    shortName: "Bharat MicroTech",
+    city: "New Delhi, NCR",
+    contactPerson: "Manish Bansal",
+    contactEmail: "manish.bansal@bharatmicrotech.in",
+    channel: "Plain-Text Email Reply",
+    receivedAt: "2026-11-26T18:10:00+05:30",
+    format: "email",
+    fileName: "bharat-microtech-email.txt",
+    filePath: "/sample-quotes-ithw/bharat-microtech-email.txt",
+    rawSummaryNote:
+      "Email: '4% below last year on lines 1-6, ₹1,200 off last year on lines 7-14, rest same as last year, freight ~3.5%, Net 15 advance'. MAF expired.",
+    uglyEdgeTag: "Terse Email (Relative Formulas + 'Last Year') + MAF Fail",
+  },
+];
+
 export const VENDOR_PRESETS: VendorProfilePreset[] = [
   {
     vendorId: "V1",
+    datasetId: "packaging",
     vendorName: "Apex Corrugated Industries",
     shortName: "Apex Corrugated",
     city: "Pune, MH",
@@ -44,6 +143,7 @@ export const VENDOR_PRESETS: VendorProfilePreset[] = [
   },
   {
     vendorId: "V2",
+    datasetId: "packaging",
     vendorName: "Kaveri Packaging Solutions Pvt. Ltd.",
     shortName: "Kaveri Packaging",
     city: "Bengaluru, KA",
@@ -60,6 +160,7 @@ export const VENDOR_PRESETS: VendorProfilePreset[] = [
   },
   {
     vendorId: "V3",
+    datasetId: "packaging",
     vendorName: "Deccan Box & Craft Pvt. Ltd.",
     shortName: "Deccan Box",
     city: "Hyderabad, TS",
@@ -76,6 +177,7 @@ export const VENDOR_PRESETS: VendorProfilePreset[] = [
   },
   {
     vendorId: "V4",
+    datasetId: "packaging",
     vendorName: "Pacific Rim PackTech Pte",
     shortName: "Pacific Rim",
     city: "Chennai Port / Import",
@@ -92,6 +194,7 @@ export const VENDOR_PRESETS: VendorProfilePreset[] = [
   },
   {
     vendorId: "V5",
+    datasetId: "packaging",
     vendorName: "Shree Ganesh Mill & Boards",
     shortName: "Shree Ganesh",
     city: "Vapi, GJ",
@@ -108,11 +211,26 @@ export const VENDOR_PRESETS: VendorProfilePreset[] = [
   },
 ];
 
-export function buildEmptyVendorSubmissions(): VendorSubmission[] {
-  return VENDOR_PRESETS.map((p) => {
-    const q = VENDOR_QUESTIONNAIRE_SCORES[p.vendorId];
+export function getPresetsForDataset(datasetId: DatasetId): VendorProfilePreset[] {
+  return datasetId === "ithw" ? ITHW_VENDOR_PRESETS : VENDOR_PRESETS;
+}
+
+export function getRfxForDataset(datasetId: DatasetId): RfxDocument {
+  return datasetId === "ithw"
+    ? INITIAL_ITHW_RFX
+    : { ...INITIAL_RFX, datasetId: "packaging" };
+}
+
+export function buildEmptyVendorSubmissions(datasetId: DatasetId = "ithw"): VendorSubmission[] {
+  const presets = getPresetsForDataset(datasetId);
+  const scores =
+    datasetId === "ithw" ? ITHW_QUESTIONNAIRE_SCORES : VENDOR_QUESTIONNAIRE_SCORES;
+
+  return presets.map((p) => {
+    const q = scores[p.vendorId];
     return {
       vendorId: p.vendorId,
+      datasetId,
       vendorName: p.vendorName,
       shortName: p.shortName,
       city: p.city,
@@ -151,8 +269,310 @@ export function buildEmptyVendorSubmissions(): VendorSubmission[] {
   });
 }
 
-// Reference deterministic baseline snapshot (used ONLY if user explicitly clicks "Load Snapshot" or for verification)
-export function buildVerifiedReferenceSubmissions(): VendorSubmission[] {
+export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
+  const FX = 84.5;
+  return ITHW_VENDOR_PRESETS.map((p) => {
+    const q = ITHW_QUESTIONNAIRE_SCORES[p.vendorId];
+    const cells: Record<string, NormalizedQuoteCell> = {};
+
+    if (p.vendorId === "V1") {
+      for (const item of ITHW_LINE_ITEMS) {
+        const base = ITHW_V1_MERIDIAN_RATES_INR[item.id];
+        const eff = +(base * 1.025).toFixed(2);
+        cells[item.id] = {
+          skuId: item.id,
+          rawQuotedText: `₹${base.toLocaleString("en-IN")} (${item.standardUom.replace("per ", "").toUpperCase()})`,
+          rawUnitPrice: base,
+          rawCurrency: "INR",
+          rawUom: item.standardUom,
+          normalizedUnitPriceInr: base,
+          effectiveLandedUnitPriceInr: eff,
+          conversionFormula: `₹${base.toLocaleString("en-IN")} ex-warehouse × 1.025 (+2.5% insured transit) = ₹${eff.toLocaleString("en-IN")}`,
+          confidence: 0.97,
+          status: "verified",
+          sourceExcerpt: `Row ${item.lineNumber + 4}: ${item.id} | ${item.name} | ₹${base.toLocaleString("en-IN")}`,
+          sourceLocation: `Sheet 'BOM Price Schedule' Row ${item.lineNumber + 4} + Tab 'Logistics & Transit Insurance'`,
+          ambiguityNote: null,
+        };
+      }
+      return {
+        ...p,
+        commercialTermsExtracted: {
+          currencyQuoted: "INR",
+          paymentTerms: "Net 45 Days from GRN",
+          freightClause: "+2.5% insured PAN-India transit & staging (Tab 3)",
+          freightAdjustmentPct: 2.5,
+          rebateClause: "None",
+          rebatePctOnEligibleLines: 0,
+          toolingFeePerPcNote: "None",
+          leadTimeDays: 4,
+          gstNote: "18% GST extra",
+        },
+        questionnaireScore: q.score,
+        mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
+        qualityCleared: q.qualityCleared,
+        questionnaireResponses: q.responses,
+        cells,
+        extractionMeta: {
+          mode: "cached_baseline",
+          modelUsed: "reference-baseline",
+          extractedAt: new Date().toISOString(),
+          durationMs: 0,
+          warnings: ["Tab 3 insured transit & staging surcharge (+2.5%) applied to BOM rates."],
+        },
+      };
+    }
+
+    if (p.vendorId === "V2") {
+      for (const item of ITHW_LINE_ITEMS) {
+        const base = ITHW_V2_SAHYADRI_RATES_INR[item.id];
+        const isRebate = item.lineNumber <= 14;
+        const imaging = item.lineNumber <= 8 ? 1850 : 0;
+        const afterRebate = isRebate ? base * 0.96 : base;
+        const eff = +(afterRebate * 1.015 + imaging).toFixed(2);
+        const parts = [`₹${base.toLocaleString("en-IN")}`];
+        if (isRebate) parts.push("× 0.96 (-4.0% vol rebate)");
+        parts.push("× 1.015 (+1.5% freight)");
+        if (imaging > 0) parts.push("+ ₹1,850 BIOS imaging");
+        cells[item.id] = {
+          skuId: item.id,
+          rawQuotedText: `INR ${base.toLocaleString("en-IN")} ${item.standardUom}`,
+          rawUnitPrice: base,
+          rawCurrency: "INR",
+          rawUom: item.standardUom,
+          normalizedUnitPriceInr: base,
+          effectiveLandedUnitPriceInr: eff,
+          conversionFormula: `${parts.join(" ")} = ₹${eff.toLocaleString("en-IN")}`,
+          confidence: 0.95,
+          status: isRebate || imaging > 0 ? "converted" : "verified",
+          sourceExcerpt: `${item.id} | ${item.name} | INR ${base.toLocaleString("en-IN")} (Footnote: ${isRebate ? "-4% rebate" : "standard"}${imaging > 0 ? ", +₹1,850 imaging" : ""})`,
+          sourceLocation: item.lineNumber <= 19 ? "PDF Page 1 + Page 2 Footnotes" : "PDF Page 2 + Footnotes",
+          ambiguityNote: imaging > 0
+            ? "Page 2 Footnote #1 (-4% rebate) & Footnote #2 (+₹1,850/unit Autopilot BIOS imaging) applied."
+            : isRebate
+              ? "Page 2 Footnote #1 (-4.0% annual volume rebate on SKU-01..14) applied."
+              : null,
+        };
+      }
+      return {
+        ...p,
+        commercialTermsExtracted: {
+          currencyQuoted: "INR",
+          paymentTerms: "Net 45 Days",
+          freightClause: "+1.5% blended insured logistics (Free Mumbai, BLR/GGN extra)",
+          freightAdjustmentPct: 1.5,
+          rebateClause: "4.0% retroactive rebate on SKU-01..14 (off-take ≥ ₹2.0 Cr/yr)",
+          rebatePctOnEligibleLines: 4.0,
+          toolingFeePerPcNote: "₹1,850/unit BIOS imaging & asset tagging on SKU-01..08",
+          leadTimeDays: 4,
+          gstNote: "18% GST extra",
+        },
+        questionnaireScore: q.score,
+        mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
+        qualityCleared: q.qualityCleared,
+        questionnaireResponses: q.responses,
+        cells,
+        extractionMeta: {
+          mode: "cached_baseline",
+          modelUsed: "reference-baseline",
+          extractedAt: new Date().toISOString(),
+          durationMs: 0,
+          warnings: [
+            "Page 2 footnote rebate (-4.0% on lines 1–14) & BIOS imaging fee (+₹1,850 on lines 1–8) factored into landed cost.",
+          ],
+        },
+      };
+    }
+
+    if (p.vendorId === "V3") {
+      for (const item of ITHW_LINE_ITEMS) {
+        const rate = ITHW_V3_DECCAN_RATES_INR[item.id];
+        if (rate == null) {
+          cells[item.id] = {
+            skuId: item.id,
+            rawQuotedText: null,
+            rawUnitPrice: null,
+            rawCurrency: null,
+            rawUom: null,
+            normalizedUnitPriceInr: null,
+            effectiveLandedUnitPriceInr: null,
+            conversionFormula: "Not quoted by vendor (explicitly excluded in Section 5).",
+            confidence: 0.99,
+            status: "missing",
+            sourceExcerpt: "IMPORTANT EXCLUSION NOTE: Deccan Infotech is NOT quoting SKU-22, SKU-27, and SKU-30.",
+            sourceLocation: "Word Doc Section 5",
+            ambiguityNote: "Partial quote: 27/30 lines covered. Imputed at FY25 baseline for fair basket comparison.",
+          };
+        } else {
+          cells[item.id] = {
+            skuId: item.id,
+            rawQuotedText: `₹${rate.toLocaleString("en-IN")} ${item.standardUom}`,
+            rawUnitPrice: rate,
+            rawCurrency: "INR",
+            rawUom: item.standardUom,
+            normalizedUnitPriceInr: rate,
+            effectiveLandedUnitPriceInr: rate,
+            conversionFormula: `₹${rate.toLocaleString("en-IN")} FOR Destination (0% extra freight)`,
+            confidence: 0.95,
+            status: "verified",
+            sourceExcerpt: `Prose paragraph: "${item.id} ... at ₹${rate.toLocaleString("en-IN")} ${item.standardUom}"`,
+            sourceLocation: `Word Doc Section ${item.lineNumber <= 8 ? 2 : item.lineNumber <= 16 ? 3 : 4}`,
+            ambiguityNote: null,
+          };
+        }
+      }
+      return {
+        ...p,
+        commercialTermsExtracted: {
+          currencyQuoted: "INR",
+          paymentTerms: "Net 45 Days from GRN",
+          freightClause: "FOR Destination (insured freight included, 0% surcharge)",
+          freightAdjustmentPct: 0,
+          rebateClause: "None",
+          rebatePctOnEligibleLines: 0,
+          toolingFeePerPcNote: "None",
+          leadTimeDays: 6,
+          gstNote: "18% GST extra",
+        },
+        questionnaireScore: q.score,
+        mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
+        qualityCleared: q.qualityCleared,
+        questionnaireResponses: q.responses,
+        cells,
+        extractionMeta: {
+          mode: "cached_baseline",
+          modelUsed: "reference-baseline",
+          extractedAt: new Date().toISOString(),
+          durationMs: 0,
+          warnings: ["Partial quote: only 27 of 30 lines quoted (SKU-22, SKU-27, SKU-30 omitted)."],
+        },
+      };
+    }
+
+    if (p.vendorId === "V4") {
+      for (const item of ITHW_LINE_ITEMS) {
+        const raw = ITHW_V4_APEXGLOBAL_RAW[item.id];
+        const norm = +((raw.rawUsd / raw.divisor) * FX).toFixed(2);
+        cells[item.id] = {
+          skuId: item.id,
+          rawQuotedText: `$${raw.rawUsd.toFixed(2)} USD ${raw.uomLabel}`,
+          rawUnitPrice: raw.rawUsd,
+          rawCurrency: "USD",
+          rawUom: raw.uomLabel,
+          normalizedUnitPriceInr: norm,
+          effectiveLandedUnitPriceInr: norm,
+          conversionFormula: `$${raw.rawUsd.toFixed(2)} ÷ ${raw.divisor} × ₹${FX.toFixed(2)}/USD = ₹${norm.toLocaleString("en-IN")}`,
+          confidence: 0.89,
+          status: "converted",
+          sourceExcerpt: `${item.id} | ${item.name} | ${raw.uomLabel} | $${raw.rawUsd.toFixed(2)} USD`,
+          sourceLocation: "Angled Photo Rate Card (OCR + Vision)",
+          ambiguityNote:
+            raw.divisor > 1
+              ? `Normalized from ${raw.uomLabel} & USD @ ₹${FX.toFixed(2)}. Note: Vendor failed mandatory OEM MAF & BIS CRS.`
+              : `Converted from USD @ ₹${FX.toFixed(2)}. Note: Vendor failed mandatory OEM MAF & BIS CRS.`,
+        };
+      }
+      return {
+        ...p,
+        commercialTermsExtracted: {
+          currencyQuoted: "USD (Converted @ ₹84.50)",
+          paymentTerms: "LC / 50% Advance + 50% BL",
+          freightClause: "CIF Chennai / BLR Airport (16–20 day import clearance)",
+          freightAdjustmentPct: 0,
+          rebateClause: "None",
+          rebatePctOnEligibleLines: 0,
+          toolingFeePerPcNote: "None",
+          leadTimeDays: 18,
+          gstNote: "Customs IGST / carry-in warranty",
+        },
+        questionnaireScore: q.score,
+        mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
+        qualityCleared: q.qualityCleared,
+        questionnaireResponses: q.responses,
+        cells,
+        extractionMeta: {
+          mode: "cached_baseline",
+          modelUsed: "reference-baseline",
+          extractedAt: new Date().toISOString(),
+          durationMs: 0,
+          warnings: [
+            "Quoted in USD & mixed UOMs ('per carton 10 units', 'per tray 20 units', 'per lot 50 units') from angled photo.",
+            "MANDATORY KNOCKOUT FAILED: No India OEM MAF Letter and no BIS CRS / E-Waste EPR.",
+          ],
+        },
+      };
+    }
+
+    // V5: Bharat MicroTech terse email
+    for (const item of ITHW_LINE_ITEMS) {
+      const derived = getBharatMicroTechDerivedRateInr(item.id);
+      const eff = +(derived.exWorksInr * 1.035).toFixed(2);
+      cells[item.id] = {
+        skuId: item.id,
+        rawQuotedText:
+          derived.method === "pct_off_last_year"
+            ? "-4% vs last year"
+            : derived.method === "flat_off_last_year"
+              ? "-₹1,200 vs last year"
+              : "Same as last year",
+        rawUnitPrice: derived.exWorksInr,
+        rawCurrency: "INR",
+        rawUom: item.standardUom,
+        normalizedUnitPriceInr: derived.exWorksInr,
+        effectiveLandedUnitPriceInr: eff,
+        conversionFormula: `${derived.formula} × 1.035 (+3.5% est. freight) = ₹${eff.toLocaleString("en-IN")}`,
+        confidence: 0.74,
+        status: "assumed",
+        sourceExcerpt:
+          derived.method === "pct_off_last_year"
+            ? `"Laptops & Workstations (lines 1 to 6): 4% below your last-year rate" + "~3.5% freight"`
+            : derived.method === "flat_off_last_year"
+              ? `"Lines 7 to 14: ₹1,200 flat off last year per unit" + "~3.5% freight"`
+              : `"SKU-15 to SKU-30: same as last year rates" + "~3.5% freight"`,
+        sourceLocation: "Plain-Text Email Body",
+        ambiguityNote:
+          "Derived from FY25-26 baseline + 3.5% estimated freight; OEM Gold MAF expired/unverified & Net 15 advance.",
+      };
+    }
+    return {
+      ...p,
+      commercialTermsExtracted: {
+        currencyQuoted: "INR",
+        paymentTerms: "Net 15 Advance (Working Capital Penalty)",
+        freightClause: "Insured freight extra at actuals (~3.5% blended estimate)",
+        freightAdjustmentPct: 3.5,
+        rebateClause: "None",
+        rebatePctOnEligibleLines: 0,
+        toolingFeePerPcNote: "None",
+        leadTimeDays: 5,
+        gstNote: "18% GST extra",
+      },
+      questionnaireScore: q.score,
+      mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
+      qualityCleared: q.qualityCleared,
+      questionnaireResponses: q.responses,
+      cells,
+      extractionMeta: {
+        mode: "cached_baseline",
+        modelUsed: "reference-baseline",
+        extractedAt: new Date().toISOString(),
+        durationMs: 0,
+        warnings: [
+          "Resolved relative email rules (-4%, -₹1,200, last year) against FY25-26 baseline + 3.5% est. freight.",
+          "MANDATORY KNOCKOUT FAILED: OEM Gold MAF under renewal (not attached) & Net 15 advance.",
+        ],
+      },
+    };
+  });
+}
+
+// Preserved Corrugated Packaging reference snapshot
+export function buildVerifiedReferenceSubmissions(
+  datasetId: DatasetId = "ithw"
+): VendorSubmission[] {
+  if (datasetId === "ithw") {
+    return buildVerifiedIthwReferenceSubmissions();
+  }
   const FX = 84.5;
   return VENDOR_PRESETS.map((p) => {
     const q = VENDOR_QUESTIONNAIRE_SCORES[p.vendorId];
@@ -228,7 +648,7 @@ export function buildVerifiedReferenceSubmissions(): VendorSubmission[] {
           conversionFormula: `${parts.join(" ")} = ₹${eff.toFixed(2)}`,
           confidence: 0.94,
           status: isRebate || tooling > 0 ? "converted" : "verified",
-          sourceExcerpt: `${item.id} | ${item.name} | INR ${base.toFixed(2)} (Footnote: ${isRebate ? "3.5% rebate" : "standard"}${tooling > 0 ? ", +₹1.20 tooling" : ""})`,
+          sourceExcerpt: `${item.id} | ${item.name} | INR ${base.toFixed(2)}`,
           sourceLocation: item.lineNumber <= 19 ? "PDF Page 1 + Page 2 Footnotes" : "PDF Page 2 + Footnotes",
           ambiguityNote: isRebate
             ? "3.5% volume rebate buried in Page 2 Footnote #1 (contingent on ≥₹75L/qtr offtake)."
@@ -386,7 +806,6 @@ export function buildVerifiedReferenceSubmissions(): VendorSubmission[] {
       };
     }
 
-    // V5: Shree Ganesh terse email
     for (const item of RFX_LINE_ITEMS) {
       const derived = getShreeGaneshDerivedRateInr(item.id);
       const eff = +(derived.exWorksInr * 1.055).toFixed(2);

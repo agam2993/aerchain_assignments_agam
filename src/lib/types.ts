@@ -1,8 +1,6 @@
-export type SubCategory =
-  | "5-Ply Master Cartons"
-  | "3-Ply E-Commerce Boxes"
-  | "Partitions, Pads & Rolls"
-  | "Tapes, Strapping & Export Liners";
+export type DatasetId = "ithw" | "packaging";
+
+export type SubCategory = string;
 
 export interface RfxLineItem {
   id: string; // e.g., "SKU-01"
@@ -10,9 +8,9 @@ export interface RfxLineItem {
   name: string;
   spec: string;
   subCategory: SubCategory;
-  standardUom: "per box" | "per piece" | "per roll" | "per pad" | "per pack";
-  weightKg: number | null; // Used for ₹/kg -> per box conversion
-  pcsPerPack: number | null; // Used for per-100-pcs or per-case conversion
+  standardUom: string; // e.g. "per unit", "per pack", "per box", "per roll"
+  weightKg: number | null;
+  pcsPerPack: number | null;
   annualQty: number;
   lastYearRateInr: number;
   targetRateInr: number;
@@ -28,6 +26,7 @@ export interface QuestionnaireItem {
 
 export interface RfxDocument {
   id: string;
+  datasetId?: DatasetId;
   title: string;
   buyerCompany: string;
   category: string;
@@ -62,12 +61,12 @@ export interface NormalizedQuoteCell {
   rawCurrency: "INR" | "USD" | null;
   rawUom: string | null;
   normalizedUnitPriceInr: number | null; // Ex-works / base normalized to standardUom
-  effectiveLandedUnitPriceInr: number | null; // After freight/rebate/tooling adjustments
+  effectiveLandedUnitPriceInr: number | null; // After freight/rebate/imaging-or-tooling adjustments
   conversionFormula: string;
   confidence: number; // 0.0 to 1.0
   status: CellTrustStatus;
   sourceExcerpt: string;
-  sourceLocation: string; // e.g. "Sheet 'Master Price Sheet', Row 14" or "Page 2 Footnote"
+  sourceLocation: string;
   ambiguityNote: string | null;
   humanApproved?: boolean;
   overriddenPriceInr?: number | null;
@@ -83,6 +82,7 @@ export interface VendorQuestionnaireResponse {
 
 export interface VendorSubmission {
   vendorId: string;
+  datasetId?: DatasetId;
   vendorName: string;
   shortName: string;
   city: string;
@@ -92,7 +92,7 @@ export interface VendorSubmission {
   receivedAt: string;
   format: QuoteFormat;
   fileName: string;
-  filePath: string; // public URL e.g. /sample-quotes/apex-corrugated-quote.xlsx
+  filePath: string;
   rawSummaryNote: string;
   commercialTermsExtracted: {
     currencyQuoted: string;

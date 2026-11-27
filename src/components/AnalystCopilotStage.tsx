@@ -31,7 +31,14 @@ interface Props {
   vendors: VendorSubmission[];
 }
 
-const KILLER_ANALYST_QUESTIONS = [
+const KILLER_ITHW_QUESTIONS = [
+  "What if we split it, cheapest per line, but only among vendors who cleared the quality questionnaire? Include a chart comparing all scenarios.",
+  "Compare single-vendor Meridian vs Quality-Gated Split vs 70/30 Resilient Dual-Source. How much extra does resilience cost?",
+  "Why is Deccan Infotech's raw total misleading, and which numbers in the matrix rely on assumptions or conversions?",
+  "What happens if USD/INR moves to ₹88 and we reconsider Apex Global—does OEM MAF / BIS CRS risk outweigh the rate?",
+];
+
+const KILLER_PKG_QUESTIONS = [
   "What if we split it, cheapest per line, but only among vendors who cleared the quality questionnaire? Include a chart comparing all scenarios.",
   "Compare single-vendor Apex vs Quality-Gated Split vs 70/30 Resilient Dual-Source. How much extra does resilience cost?",
   "Why is Deccan's raw total misleading, and which numbers in the matrix rely on assumptions or conversions?",
@@ -74,6 +81,8 @@ function AnalystChartCard({ spec }: { spec: ChartSeriesSpec }) {
 }
 
 export function AnalystCopilotStage({ rfx, vendors }: Props) {
+  const killerQuestions =
+    rfx.datasetId === "packaging" ? KILLER_PKG_QUESTIONS : KILLER_ITHW_QUESTIONS;
   const [input, setInput] = useState("");
   const [scenarioMode, setScenarioMode] = useState<
     | "quality_gated_split"
@@ -158,7 +167,7 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
                 Every calculation runs through deterministic scenario &amp; comparison tools over your extracted quotes (including any manual overrides).
               </p>
               <div className="mt-3 grid grid-cols-1 gap-2">
-                {KILLER_ANALYST_QUESTIONS.map((q) => (
+                {killerQuestions.map((q) => (
                   <button
                     key={q}
                     type="button"

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "generate:samples": "tsx scripts/generate-samples.ts"
+    "generate:samples": "tsx scripts/generate-samples.ts",
+    "generate:ithw": "tsx scripts/generate-ithw-samples.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "latest",

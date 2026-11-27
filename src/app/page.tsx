@@ -10,13 +10,14 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import { INITIAL_RFX, getBaselineAnnualSpendInr } from "@/lib/rfx-data";
+import { getBaselineAnnualSpendInr } from "@/lib/rfx-data";
 import { formatInrCompact } from "@/lib/deterministic-engine";
 import {
   buildEmptyVendorSubmissions,
   buildVerifiedReferenceSubmissions,
+  getRfxForDataset,
 } from "@/lib/vendor-presets";
-import { RfxDocument, VendorSubmission } from "@/lib/types";
+import { DatasetId, RfxDocument, VendorSubmission } from "@/lib/types";
 import { RfxCopilotStage } from "@/components/RfxCopilotStage";
 import { IngestionStage } from "@/components/IngestionStage";
 import { ComparisonMatrixStage } from "@/components/ComparisonMatrixStage";
@@ -25,11 +26,20 @@ import { AnalystCopilotStage } from "@/components/AnalystCopilotStage";
 type StageId = "rfx" | "inbox" | "matrix" | "analyst";
 
 export default function HomePage() {
+  const [datasetId, setDatasetId] = useState<DatasetId>("ithw");
   const [stage, setStage] = useState<StageId>("inbox");
-  const [rfx, setRfx] = useState<RfxDocument>(INITIAL_RFX);
+  const [rfx, setRfx] = useState<RfxDocument>(() => getRfxForDataset("ithw"));
   const [vendors, setVendors] = useState<VendorSubmission[]>(() =>
-    buildEmptyVendorSubmissions()
+    buildEmptyVendorSubmissions("ithw")
   );
+
+  const handleSwitchDataset = (nextDataset: DatasetId) => {
+    if (nextDataset === datasetId) return;
+    setDatasetId(nextDataset);
+    setRfx(getRfxForDataset(nextDataset));
+    setVendors(buildEmptyVendorSubmissions(nextDataset));
+    setStage("inbox");
+  };
 
   const baselineSpend = useMemo(
     () => getBaselineAnnualSpendInr(rfx.lineItems),
@@ -91,7 +101,7 @@ export default function HomePage() {
               ...cell,
               normalizedUnitPriceInr: norm,
               effectiveLandedUnitPriceInr: eff,
-              conversionFormula: `${cell.rawQuotedText ?? ""} → FX @ ₹${newUsdInr.toFixed(2)}/USD = ₹${eff.toFixed(2)}`,
+              conversionFormula: `${cell.rawQuotedText ?? ""} → FX @ ₹${newUsdInr.toFixed(2)}/USD = ₹${eff.toLocaleString("en-IN")}`,
             };
           }
         }
@@ -170,7 +180,7 @@ export default function HomePage() {
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold tracking-tight text-slate-900">
                     AERCHAIN · KILL THE QUOTE SPREADSHEET
                   </span>
@@ -185,7 +195,33 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              {/* Category Switcher (Primary IT Hardware + Preserved Corrugated Packaging) */}
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDataset("ithw")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                    datasetId === "ithw"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  IT Hardware (₹4.14 Cr)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchDataset("packaging")}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                    datasetId === "packaging"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Packaging (₹4.16 Cr)
+                </button>
+              </div>
+
               {extractedCount === vendors.length ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 font-medium text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -237,6 +273,7 @@ export default function HomePage() {
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         {stage === "rfx" && (
           <RfxCopilotStage
+            key={`rfx-${rfx.id}`}
             rfx={rfx}
             onUpdateRfx={(fn) => setRfx(fn)}
             onDispatchAndContinue={() => setStage("inbox")}
@@ -249,7 +286,9 @@ export default function HomePage() {
             vendors={vendors}
             onVendorUpdated={handleVendorUpdated}
             onAddCustomVendor={handleAddCustomVendor}
-            onLoadReferenceSnapshot={() => setVendors(buildVerifiedReferenceSubmissions())}
+            onLoadReferenceSnapshot={() =>
+              setVendors(buildVerifiedReferenceSubmissions(datasetId))
+            }
             onContinueToMatrix={() => setStage("matrix")}
           />
         )}
@@ -264,7 +303,13 @@ export default function HomePage() {
           />
         )}
 
-        {stage === "analyst" && <AnalystCopilotStage rfx={rfx} vendors={vendors} />}
+        {stage === "analyst" && (
+          <AnalystCopilotStage
+            key={`analyst-${rfx.id}`}
+            rfx={rfx}
+            vendors={vendors}
+          />
+        )}
       </main>
     </div>
   );
