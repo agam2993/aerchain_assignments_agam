@@ -9,6 +9,7 @@ import { generateStructuredWithFallback } from "@/lib/gemini-runner";
 import {
   buildEmptyVendorSubmissions,
   getPresetsForDataset,
+  getRfxForDataset,
 } from "@/lib/vendor-presets";
 import {
   CellTrustStatus,
@@ -143,12 +144,14 @@ export async function POST(req: Request) {
   const startedAt = Date.now();
   try {
     const contentType = req.headers.get("content-type") || "";
+    const defaultDataset: DatasetId =
+      process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw";
     let vendorId = "CUSTOM";
-    let datasetId: DatasetId = "ithw";
+    let datasetId: DatasetId = defaultDataset;
     let customVendorName = "Uploaded Vendor";
     let fileName = "";
     let fileBuffer: Buffer;
-    let rfx: RfxDocument = INITIAL_ITHW_RFX;
+    let rfx: RfxDocument = getRfxForDataset(defaultDataset);
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();

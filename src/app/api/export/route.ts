@@ -5,13 +5,16 @@ import {
   getEffectiveUnitPrice,
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
-import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
+import { getRfxForDataset } from "@/lib/vendor-presets";
 import { RfxDocument, VendorSubmission } from "@/lib/types";
 
 export async function POST(req: Request) {
   try {
+    const defaultRfx = getRfxForDataset(
+      process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw"
+    );
     const {
-      rfx = INITIAL_ITHW_RFX,
+      rfx = defaultRfx,
       vendors = [],
       scenarioMode = "quality_gated_split",
     }: {

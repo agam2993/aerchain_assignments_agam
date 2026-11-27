@@ -25,21 +25,15 @@ import { AnalystCopilotStage } from "@/components/AnalystCopilotStage";
 
 type StageId = "rfx" | "inbox" | "matrix" | "analyst";
 
-export default function HomePage() {
-  const [datasetId, setDatasetId] = useState<DatasetId>("ithw");
-  const [stage, setStage] = useState<StageId>("inbox");
-  const [rfx, setRfx] = useState<RfxDocument>(() => getRfxForDataset("ithw"));
-  const [vendors, setVendors] = useState<VendorSubmission[]>(() =>
-    buildEmptyVendorSubmissions("ithw")
-  );
+const ACTIVE_DATASET: DatasetId =
+  process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw";
 
-  const handleSwitchDataset = (nextDataset: DatasetId) => {
-    if (nextDataset === datasetId) return;
-    setDatasetId(nextDataset);
-    setRfx(getRfxForDataset(nextDataset));
-    setVendors(buildEmptyVendorSubmissions(nextDataset));
-    setStage("inbox");
-  };
+export default function HomePage() {
+  const [stage, setStage] = useState<StageId>("inbox");
+  const [rfx, setRfx] = useState<RfxDocument>(() => getRfxForDataset(ACTIVE_DATASET));
+  const [vendors, setVendors] = useState<VendorSubmission[]>(() =>
+    buildEmptyVendorSubmissions(ACTIVE_DATASET)
+  );
 
   const baselineSpend = useMemo(
     () => getBaselineAnnualSpendInr(rfx.lineItems),
@@ -187,6 +181,9 @@ export default function HomePage() {
                   <span className="rounded bg-orange-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-orange-700">
                     {rfx.id}
                   </span>
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    {rfx.category}
+                  </span>
                 </div>
                 <p className="text-xs text-slate-500">
                   {rfx.buyerCompany} · Baseline Spend:{" "}
@@ -195,33 +192,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              {/* Category Switcher (Primary IT Hardware + Preserved Corrugated Packaging) */}
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleSwitchDataset("ithw")}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
-                    datasetId === "ithw"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  IT Hardware (₹4.14 Cr)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchDataset("packaging")}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
-                    datasetId === "packaging"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Packaging (₹4.16 Cr)
-                </button>
-              </div>
-
+            <div className="flex items-center gap-2 text-xs">
               {extractedCount === vendors.length ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 font-medium text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -287,7 +258,7 @@ export default function HomePage() {
             onVendorUpdated={handleVendorUpdated}
             onAddCustomVendor={handleAddCustomVendor}
             onLoadReferenceSnapshot={() =>
-              setVendors(buildVerifiedReferenceSubmissions(datasetId))
+              setVendors(buildVerifiedReferenceSubmissions(ACTIVE_DATASET))
             }
             onContinueToMatrix={() => setStage("matrix")}
           />

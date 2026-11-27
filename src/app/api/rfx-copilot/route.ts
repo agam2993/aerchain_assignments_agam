@@ -10,15 +10,18 @@ import {
 import { google } from "@ai-sdk/google";
 import { z } from "zod";
 import { CHAT_MODEL } from "@/lib/gemini-runner";
-import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
+import { getRfxForDataset } from "@/lib/vendor-presets";
 import { RfxDocument } from "@/lib/types";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  const defaultRfx = getRfxForDataset(
+    process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw"
+  );
   const {
     messages,
-    rfx = INITIAL_ITHW_RFX,
+    rfx = defaultRfx,
   }: { messages: UIMessage[]; rfx?: RfxDocument } = await req.json();
 
   const skuSnapshot = rfx.lineItems

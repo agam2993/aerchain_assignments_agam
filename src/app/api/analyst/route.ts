@@ -17,15 +17,18 @@ import {
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
 import { CHAT_MODEL } from "@/lib/gemini-runner";
-import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
+import { getRfxForDataset } from "@/lib/vendor-presets";
 import { ChartSeriesSpec, RfxDocument, SubCategory, VendorSubmission } from "@/lib/types";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  const defaultRfx = getRfxForDataset(
+    process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw"
+  );
   const {
     messages,
-    rfx = INITIAL_ITHW_RFX,
+    rfx = defaultRfx,
     vendors = [],
   }: {
     messages: UIMessage[];
