@@ -3,11 +3,13 @@ import { google } from "@ai-sdk/google";
 import type { z } from "zod";
 
 export const EXTRACTION_MODEL_CHAIN = [
-  "gemini-2.5-flash",
   "gemini-3-flash-preview",
+  "gemini-2.5-flash",
   "gemini-2.5-pro",
   "gemini-2.5-flash-lite",
 ] as const;
+
+export const CHAT_MODEL = "gemini-3-flash-preview";
 
 export async function generateStructuredWithFallback<SCHEMA extends z.ZodTypeAny>({
   schema,
@@ -28,7 +30,7 @@ export async function generateStructuredWithFallback<SCHEMA extends z.ZodTypeAny
       const { output } = await generateText({
         model: google(modelName),
         instructions,
-        maxRetries: 1,
+        maxRetries: 0,
         output: Output.object({ schema }),
         messages: [
           {

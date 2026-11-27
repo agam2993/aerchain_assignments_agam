@@ -9,6 +9,7 @@ import {
 } from "ai";
 import { google } from "@ai-sdk/google";
 import { z } from "zod";
+import { CHAT_MODEL } from "@/lib/gemini-runner";
 import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { RfxDocument } from "@/lib/types";
 
@@ -55,7 +56,8 @@ BEHAVIOR:
 - Explain clearly what changed and how it impacts the RFx baseline or vendor evaluation.`;
 
   const result = streamText({
-    model: google("gemini-2.5-flash"),
+    model: google(CHAT_MODEL),
+    maxRetries: 2,
     instructions,
     messages: await convertToModelMessages(messages),
     stopWhen: isStepCount(5),

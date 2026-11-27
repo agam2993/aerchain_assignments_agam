@@ -16,6 +16,7 @@ import {
   getEffectiveUnitPrice,
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
+import { CHAT_MODEL } from "@/lib/gemini-runner";
 import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { ChartSeriesSpec, RfxDocument, SubCategory, VendorSubmission } from "@/lib/types";
 
@@ -48,7 +49,8 @@ CRITICAL INTEGRITY RULES:
 5. Current state: ${extractedCount} of ${vendors.length} vendors extracted.`;
 
   const result = streamText({
-    model: google("gemini-2.5-flash"),
+    model: google(CHAT_MODEL),
+    maxRetries: 2,
     instructions,
     messages: await convertToModelMessages(messages),
     stopWhen: isStepCount(6),

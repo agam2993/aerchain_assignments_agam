@@ -177,7 +177,7 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
             </div>
           </div>
           <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-            Gemini 2.5 Flash
+            Gemini 3 Flash
           </span>
         </div>
 
