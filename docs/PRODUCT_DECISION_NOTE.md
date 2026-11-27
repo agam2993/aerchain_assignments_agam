@@ -1,7 +1,7 @@
 # Product Decision Note — Kill the Quote Spreadsheet
 
 **Author:** Agam Garg  
-**Primary Showcase:** Aerchain AI RFx & Quote Intelligence (`RFX-2026-ITHW-088` — Enterprise IT Hardware & Workplace Endpoints, ₹4.14 Cr Annual Spend, 30 SKUs, 5 Vendors; secondary Corrugated Packaging dataset preserved in header switcher)
+**Primary Showcase:** Aerchain AI RFx & Quote Intelligence (`RFX-2026-ITHW-088` — Enterprise IT Hardware & Workplace Endpoints, ₹4.14 Cr Annual Spend, 30 SKUs, 5 Vendors; Corrugated Packaging showcase hosted separately at `aerchain-packaging-agam.vercel.app`)
 
 ---
 
