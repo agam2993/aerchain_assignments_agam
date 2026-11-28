@@ -15,10 +15,10 @@ import {
   Loader2,
   AlertCircle,
   ArrowRight,
-  X,
 } from "lucide-react";
 import { RfxDocument, VendorSubmission } from "@/lib/types";
 import { getPresetsForDataset } from "@/lib/vendor-presets";
+import { SourcePreviewModal } from "@/components/SourcePreviewModal";
 
 interface Props {
   rfx: RfxDocument;
@@ -55,7 +55,6 @@ export function IngestionStage({
   const [extractingIds, setExtractingIds] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [previewVendor, setPreviewVendor] = useState<VendorSubmission | null>(null);
-  const [emailPreviewText, setEmailPreviewText] = useState<string | null>(null);
   const [customUploading, setCustomUploading] = useState(false);
 
   const datasetPresets = getPresetsForDataset(rfx.datasetId ?? "ithw");
@@ -124,14 +123,8 @@ export function IngestionStage({
     }
   }
 
-  async function openSourcePreview(v: VendorSubmission) {
+  function openSourcePreview(v: VendorSubmission) {
     setPreviewVendor(v);
-    if (v.format === "email" && v.filePath) {
-      const text = await fetch(v.filePath).then((r) => r.text());
-      setEmailPreviewText(text);
-    } else {
-      setEmailPreviewText(null);
-    }
   }
 
   return (
@@ -348,50 +341,8 @@ export function IngestionStage({
         </label>
       </div>
 
-      {/* Source Preview Modal (Angled JPG / PDF / Email) */}
-      {previewVendor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Raw Vendor Artifact — {previewVendor.vendorName}
-                </h3>
-                <p className="text-xs text-slate-500">{previewVendor.fileName}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewVendor(null)}
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto p-4 bg-slate-50">
-              {previewVendor.format === "jpg" && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewVendor.filePath}
-                  alt={previewVendor.fileName}
-                  className="mx-auto max-h-[72vh] rounded border border-slate-200 shadow"
-                />
-              )}
-              {previewVendor.format === "pdf" && (
-                <iframe
-                  src={previewVendor.filePath}
-                  title={previewVendor.fileName}
-                  className="h-[72vh] w-full rounded border border-slate-200"
-                />
-              )}
-              {previewVendor.format === "email" && (
-                <pre className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-4 font-mono text-xs text-slate-800">
-                  {emailPreviewText ?? "Loading..."}
-                </pre>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Source Preview Modal */}
+      <SourcePreviewModal vendor={previewVendor} onClose={() => setPreviewVendor(null)} />
     </div>
   );
 }

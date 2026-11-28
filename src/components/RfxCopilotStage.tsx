@@ -13,9 +13,11 @@ import {
   ShieldCheck,
   ArrowRight,
   Search,
+  Radio,
 } from "lucide-react";
 import { RfxDocument, SubCategory } from "@/lib/types";
 import { formatInrCompact } from "@/lib/deterministic-engine";
+import { MarkdownMessage } from "@/components/MarkdownMessage";
 
 interface Props {
   rfx: RfxDocument;
@@ -50,6 +52,8 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
   const [activeTab, setActiveTab] = useState<"items" | "questionnaire" | "terms">("items");
   const [categoryFilter, setCategoryFilter] = useState<SubCategory | "ALL">("ALL");
   const [search, setSearch] = useState("");
+  const [dispatchChannel, setDispatchChannel] = useState<"Email (SMTP)" | "WhatsApp Business" | "Supplier Portal">("Email (SMTP)");
+  const [dispatchConfirmed, setDispatchConfirmed] = useState(false);
   const appliedToolCallIds = useRef<Set<string>>(new Set());
 
   const transport = useMemo(
@@ -115,6 +119,13 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
                   }
                 : item
             ),
+          }));
+        } else if (p.type === "tool-add_sku_item" && p.output.applied) {
+          const ni = p.output.newItem as RfxDocument["lineItems"][number];
+          appliedToolCallIds.current.add(p.toolCallId);
+          onUpdateRfx((prev) => ({
+            ...prev,
+            lineItems: [...prev.lineItems, ni],
           }));
         } else if (p.type === "tool-add_questionnaire_item" && p.output.applied) {
           const nq = p.output.newQuestion as {
@@ -219,7 +230,9 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
               >
                 {m.parts.map((part, idx) => {
                   if (part.type === "text") {
-                    return (
+                    return m.role === "assistant" ? (
+                      <MarkdownMessage key={idx} text={part.text} />
+                    ) : (
                       <div key={idx} className="whitespace-pre-wrap">
                         {part.text}
                       </div>
@@ -294,14 +307,38 @@ export function RfxCopilotStage({ rfx, onUpdateRfx, onDispatchAndContinue }: Pro
             <h2 className="mt-1 text-sm font-semibold text-slate-900">{rfx.title}</h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onDispatchAndContinue}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
-          >
-            Open Vendor Inbox (5 Replies)
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={dispatchChannel}
+              onChange={(e) =>
+                setDispatchChannel(
+                  e.target.value as "Email (SMTP)" | "WhatsApp Business" | "Supplier Portal"
+                )
+              }
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700"
+              title="Simulated outbound vendor dispatch channel"
+            >
+              <option value="Email (SMTP)">Channel: Email (SMTP)</option>
+              <option value="WhatsApp Business">Channel: WhatsApp Business</option>
+              <option value="Supplier Portal">Channel: Supplier Portal</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchConfirmed(true);
+                onUpdateRfx((prev) => ({
+                  ...prev,
+                  dispatchedAt: new Date().toISOString(),
+                }));
+                onDispatchAndContinue();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
+            >
+              <Radio className="h-3.5 w-3.5" />
+              {dispatchConfirmed ? "Re-Dispatch & View Inbox" : "Dispatch RFx → 5 Vendors"}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Summary Strip */}

@@ -29,7 +29,7 @@ const ACTIVE_DATASET: DatasetId =
   process.env.NEXT_PUBLIC_DEFAULT_DATASET === "packaging" ? "packaging" : "ithw";
 
 export default function HomePage() {
-  const [stage, setStage] = useState<StageId>("inbox");
+  const [stage, setStage] = useState<StageId>("rfx");
   const [rfx, setRfx] = useState<RfxDocument>(() => getRfxForDataset(ACTIVE_DATASET));
   const [vendors, setVendors] = useState<VendorSubmission[]>(() =>
     buildEmptyVendorSubmissions(ACTIVE_DATASET)
@@ -271,6 +271,7 @@ export default function HomePage() {
             onFxRateChange={handleFxRateChange}
             onCellOverride={handleCellOverride}
             onContinueToAnalyst={() => setStage("analyst")}
+            onGoToInbox={() => setStage("inbox")}
           />
         )}
 

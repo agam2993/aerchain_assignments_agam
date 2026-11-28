@@ -25,6 +25,7 @@ import {
 } from "recharts";
 import { formatInrCompact, simulateAwardScenario } from "@/lib/deterministic-engine";
 import { ChartSeriesSpec, RfxDocument, VendorSubmission } from "@/lib/types";
+import { MarkdownMessage } from "@/components/MarkdownMessage";
 
 interface Props {
   rfx: RfxDocument;
@@ -134,8 +135,22 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
     }
   }
 
+  const extractedCount = useMemo(
+    () => vendors.filter((v) => v.extractionMeta.mode !== "not_extracted").length,
+    [vendors]
+  );
+
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <>
+    {extractedCount === 0 && (
+      <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 no-print">
+        <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+        <span>
+          <strong>No vendor quotes extracted yet.</strong> Go to <strong>Stage 2 (Messy Vendor Inbox)</strong> and run Live Gemini Extraction first so the Analyst Co-pilot &amp; Award Simulator operate on real extracted pricing.
+        </span>
+      </div>
+    )}
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 no-print">
       {/* Left: Natural-Language Analyst Chat */}
       <div className="flex h-[700px] flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
@@ -195,7 +210,9 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
               >
                 {m.parts.map((part, idx) => {
                   if (part.type === "text") {
-                    return (
+                    return m.role === "assistant" ? (
+                      <MarkdownMessage key={idx} text={part.text} />
+                    ) : (
                       <div key={idx} className="whitespace-pre-wrap">
                         {part.text}
                       </div>
@@ -423,5 +440,94 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
         </div>
       </div>
     </div>
+
+    {/* Dedicated Unclipped Executive Award Decision Memo for Print / Save as PDF */}
+    <div className="hidden print:block space-y-5 text-xs text-slate-900">
+      <div className="border-b-2 border-slate-900 pb-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-orange-700">
+          Aerchain AI Procurement Award Brief · {rfx.id}
+        </div>
+        <h1 className="mt-1 text-xl font-bold text-slate-900">{rfx.title}</h1>
+        <p className="mt-0.5 text-slate-600">
+          {rfx.buyerCompany} · Strategy: <strong>{activeScenario.scenarioName}</strong> · FX Assumption: 1 USD = ₹{rfx.fxAssumptions.USD_TO_INR.toFixed(2)}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-4 gap-3">
+        <div className="rounded border border-slate-300 p-2.5">
+          <div className="text-[10px] text-slate-500">FY25 Baseline Spend</div>
+          <div className="text-sm font-bold">{formatInrCompact(activeScenario.baselineSpendInr)}</div>
+        </div>
+        <div className="rounded border border-slate-300 p-2.5">
+          <div className="text-[10px] text-slate-500">Recommended Award</div>
+          <div className="text-sm font-bold">{formatInrCompact(activeScenario.totalLandedSpendInr)}</div>
+        </div>
+        <div className="rounded border border-slate-300 p-2.5">
+          <div className="text-[10px] text-slate-500">Net Annual Savings</div>
+          <div className="text-sm font-bold text-emerald-700">
+            {formatInrCompact(activeScenario.savingsInr)} ({activeScenario.savingsPct}%)
+          </div>
+        </div>
+        <div className="rounded border border-slate-300 p-2.5">
+          <div className="text-[10px] text-slate-500">SKU Coverage</div>
+          <div className="text-sm font-bold">{activeScenario.coveredSkus}/{activeScenario.totalSkus} SKUs</div>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-1.5 text-sm font-bold">Vendor Award Split &amp; Compliance Standing</h2>
+        <table className="w-full border-collapse border border-slate-300 text-[11px]">
+          <thead className="bg-slate-100">
+            <tr>
+              <th className="border border-slate-300 px-2 py-1 text-left">Vendor</th>
+              <th className="border border-slate-300 px-2 py-1 text-right">SKUs Won</th>
+              <th className="border border-slate-300 px-2 py-1 text-right">Award Spend</th>
+              <th className="border border-slate-300 px-2 py-1 text-right">Share %</th>
+              <th className="border border-slate-300 px-2 py-1 text-left">Quality Gate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {activeScenario.vendorBreakdown.map((vb) => (
+              <tr key={vb.vendorId}>
+                <td className="border border-slate-300 px-2 py-1 font-medium">{vb.vendorName}</td>
+                <td className="border border-slate-300 px-2 py-1 text-right">{vb.skusWon}</td>
+                <td className="border border-slate-300 px-2 py-1 text-right">{formatInrCompact(vb.annualSpendInr)}</td>
+                <td className="border border-slate-300 px-2 py-1 text-right">{vb.sharePct}%</td>
+                <td className="border border-slate-300 px-2 py-1">{vb.qualityCleared ? "CLEARED" : "KNOCKOUT FAIL"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <h2 className="mb-1.5 text-sm font-bold">30-SKU Line-Item Award Schedule</h2>
+        <table className="w-full border-collapse border border-slate-300 text-[10px]">
+          <thead className="bg-slate-100">
+            <tr>
+              <th className="border border-slate-300 px-1.5 py-1 text-left">SKU</th>
+              <th className="border border-slate-300 px-1.5 py-1 text-left">Item</th>
+              <th className="border border-slate-300 px-1.5 py-1 text-right">Qty</th>
+              <th className="border border-slate-300 px-1.5 py-1 text-left">Awarded Vendor</th>
+              <th className="border border-slate-300 px-1.5 py-1 text-right">Landed Rate</th>
+              <th className="border border-slate-300 px-1.5 py-1 text-right">Savings</th>
+            </tr>
+          </thead>
+          <tbody>
+            {activeScenario.allocations.map((a) => (
+              <tr key={a.skuId}>
+                <td className="border border-slate-300 px-1.5 py-1 font-mono">{a.skuId}</td>
+                <td className="border border-slate-300 px-1.5 py-1">{a.itemName}</td>
+                <td className="border border-slate-300 px-1.5 py-1 text-right">{a.annualQty.toLocaleString("en-IN")}</td>
+                <td className="border border-slate-300 px-1.5 py-1">{a.selectedVendorName}</td>
+                <td className="border border-slate-300 px-1.5 py-1 text-right">₹{a.effectiveUnitPriceInr.toLocaleString("en-IN")}</td>
+                <td className="border border-slate-300 px-1.5 py-1 text-right">{formatInrCompact(a.savingsInr)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    </>
   );
 }

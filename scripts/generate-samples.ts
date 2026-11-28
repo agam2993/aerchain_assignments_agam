@@ -127,6 +127,8 @@ async function generateKaveriPdf(): Promise<void> {
 
     RFX_LINE_ITEMS.forEach((item, idx) => {
       if (idx === 19) {
+        doc.moveDown(0.3);
+        doc.font("Helvetica-Oblique").fontSize(7.5).text("*See Page 2 footnotes for applicable annual volume discounts, die-cut tooling charges & freight terms.", 40, doc.y, { width: 515 });
         doc.addPage();
         doc.fontSize(9).font("Helvetica-Bold").text("KAVERI PACKAGING SOLUTIONS — QUOTATION SCHEDULE (CONT.)");
         doc.moveDown(0.4);
@@ -149,7 +151,7 @@ async function generateKaveriPdf(): Promise<void> {
     doc.font("Helvetica-Bold").fontSize(8.5).text("*COMMERCIAL FOOTNOTES & SPECIAL CONDITIONS (IMPORTANT):", 40, doc.y, { width: 515 });
     doc.moveDown(0.25);
     doc.font("Helvetica").fontSize(8).text(
-      "1. Annual Volume Rebate: A 3.5% rebate applies retroactively on Lines 1 through 16 (SKU-01 to SKU-16, all 5-Ply and 3-Ply cartons) upon quarterly off-take >= INR 75 Lakhs (Verve annual schedule exceeds threshold).\n" +
+      "1. Annual Volume Discount (Rebate): A 3.5% trade discount applies retroactively on Lines 1 through 16 (SKU-01 to SKU-16, all 5-Ply and 3-Ply cartons) upon quarterly off-take >= INR 75 Lakhs (Verve annual schedule exceeds threshold).\n" +
       "2. Die-Cut Tooling Amortization: An additional Rs. 1.20 per piece tooling charge applies on die-cut items SKU-04, SKU-07, and SKU-19.\n" +
       "3. Freight & Logistics: Free door delivery in Bengaluru; 2.0% blended freight surcharge across Bhiwandi & Manesar schedules (applied uniformly as +2.0% freight factor in multi-plant evaluation).\n" +
       "4. GST: 18% GST extra as applicable. Quote valid for 90 days.",

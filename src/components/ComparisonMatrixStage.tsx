@@ -13,7 +13,11 @@ import {
   FileSearch,
   Edit3,
   Check,
+  Eye,
+  Download,
+  Inbox,
 } from "lucide-react";
+import { SourcePreviewModal } from "@/components/SourcePreviewModal";
 import {
   computeVendorMetrics,
   formatInrCompact,
@@ -39,6 +43,7 @@ interface Props {
     humanApproved: boolean
   ) => void;
   onContinueToAnalyst: () => void;
+  onGoToInbox?: () => void;
 }
 
 function StatusBadge({ cell }: { cell: NormalizedQuoteCell | undefined }) {
@@ -78,6 +83,7 @@ export function ComparisonMatrixStage({
   onFxRateChange,
   onCellOverride,
   onContinueToAnalyst,
+  onGoToInbox,
 }: Props) {
   const [priceBasis, setPriceBasis] = useState<"landed" | "exworks">("landed");
   const [onlyCleared, setOnlyCleared] = useState(false);
@@ -85,6 +91,7 @@ export function ComparisonMatrixStage({
   const [subCategory, setSubCategory] = useState<SubCategory | "ALL">("ALL");
   const [activeSubTab, setActiveSubTab] = useState<"matrix" | "questionnaire">("matrix");
   const [inspected, setInspected] = useState<{ vendorId: string; skuId: string } | null>(null);
+  const [previewDocVendor, setPreviewDocVendor] = useState<VendorSubmission | null>(null);
   const [overrideInput, setOverrideInput] = useState<string>("");
 
   const subCategories = useMemo(
@@ -138,11 +145,100 @@ export function ComparisonMatrixStage({
     setInspected({ vendorId, skuId });
   };
 
+  const extractedCount = useMemo(
+    () => vendors.filter((v) => v.extractionMeta.mode !== "not_extracted").length,
+    [vendors]
+  );
+
+  const trustSummary = useMemo(() => {
+    let converted = 0;
+    let assumed = 0;
+    let missing = 0;
+    let approved = 0;
+    for (const m of metrics) {
+      converted += m.trustCounts.converted;
+      assumed += m.trustCounts.assumed + m.trustCounts.needs_review;
+      missing += m.trustCounts.missing;
+    }
+    for (const v of vendors) {
+      for (const c of Object.values(v.cells)) {
+        if (c.humanApproved || c.overriddenPriceInr != null) approved += 1;
+      }
+    }
+    return { converted, assumed, missing, approved };
+  }, [metrics, vendors]);
+
+  if (extractedCount === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+        <Inbox className="mx-auto h-10 w-10 text-slate-400" />
+        <h3 className="mt-3 text-base font-semibold text-slate-900">
+          No Vendor Quotes Extracted Yet
+        </h3>
+        <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">
+          Go to Stage 2 (Messy Vendor Inbox) and run live Gemini extraction across the 5 vendor files (Excel, PDF, Word, angled JPG, and email) to populate this normalized comparison matrix.
+        </p>
+        {onGoToInbox && (
+          <button
+            type="button"
+            onClick={onGoToInbox}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700"
+          >
+            Open Vendor Inbox
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
+      {/* Trust & Review Queue Callout */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-amber-950">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            Trust &amp; Edge-Case Summary:
+          </span>
+          <span>
+            <strong>{trustSummary.assumed}</strong> Assumed / Needs Review
+          </span>
+          <span>·</span>
+          <span>
+            <strong>{trustSummary.converted}</strong> FX/UOM/Footnote Converted
+          </span>
+          <span>·</span>
+          <span>
+            <strong>{trustSummary.missing}</strong> Missing Lines (Imputed)
+          </span>
+          {trustSummary.approved > 0 && (
+            <>
+              <span>·</span>
+              <span className="text-purple-800">
+                <strong>{trustSummary.approved}</strong> Human Approved
+              </span>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setOnlyFlagged((prev) => !prev)}
+          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+            onlyFlagged
+              ? "bg-amber-800 text-white"
+              : "border border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+          }`}
+        >
+          {onlyFlagged ? "Showing Flagged Rows Only" : "Filter Flagged / Assumed Rows"}
+        </button>
+      </div>
+
       {/* Executive Vendor Summary Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {metrics.map((m) => (
+        {metrics.map((m) => {
+          const vendorObj = vendors.find((v) => v.vendorId === m.vendorId)!;
+          return (
           <div
             key={m.vendorId}
             className={`rounded-xl border p-3.5 shadow-sm ${
@@ -217,8 +313,30 @@ export function ComparisonMatrixStage({
                 </span>
               )}
             </div>
+
+            {vendorObj.filePath && (
+              <div className="mt-2 flex items-center gap-1.5 border-t border-slate-100 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDocVendor(vendorObj)}
+                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Eye className="h-2.5 w-2.5" />
+                  View Doc
+                </button>
+                <a
+                  href={vendorObj.filePath}
+                  download={vendorObj.fileName}
+                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Download className="h-2.5 w-2.5" />
+                  {vendorObj.format.toUpperCase()}
+                </a>
+              </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Toolbar & Sub-tabs */}
@@ -493,6 +611,12 @@ export function ComparisonMatrixStage({
           </div>
         )}
       </div>
+
+      {/* Shared Attached Document Preview Modal */}
+      <SourcePreviewModal
+        vendor={previewDocVendor}
+        onClose={() => setPreviewDocVendor(null)}
+      />
 
       {/* Right Slide-Over: Cell Provenance & Trust Drawer */}
       {inspected && inspectedVendor && inspectedItem && (

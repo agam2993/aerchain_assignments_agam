@@ -55,7 +55,7 @@ ${qSnapshot}
 
 BEHAVIOR:
 - Be crisp, procurement-native, and actionable.
-- When the buyer asks to adjust payment terms, delivery hubs, quality pass threshold, SKU quantities/target prices, or add a quality questionnaire requirement, ALWAYS call the corresponding tool so the live RFx document updates in the UI immediately.
+- When the buyer asks to adjust payment terms, delivery hubs, quality pass threshold, SKU quantities/target prices, add a new SKU line item, or add a quality questionnaire requirement, ALWAYS call the corresponding tool so the live RFx document updates in the UI immediately.
 - Explain clearly what changed and how it impacts the RFx baseline or vendor evaluation.`;
 
   const result = streamText({
@@ -103,6 +103,28 @@ BEHAVIOR:
             reason,
           };
         },
+      }),
+      add_sku_item: tool({
+        description: "Add a brand-new SKU line item to the RFx specification.",
+        inputSchema: z.object({
+          name: z.string(),
+          spec: z.string(),
+          subCategory: z.string(),
+          standardUom: z.string().default("per unit"),
+          annualQty: z.number().positive(),
+          lastYearRateInr: z.number().positive(),
+          targetRateInr: z.number().positive(),
+        }),
+        execute: async (item) => ({
+          applied: true,
+          newItem: {
+            id: `SKU-${rfx.lineItems.length + 1}`,
+            lineNumber: rfx.lineItems.length + 1,
+            weightKg: null,
+            pcsPerPack: null,
+            ...item,
+          },
+        }),
       }),
       add_questionnaire_item: tool({
         description: "Add a new quality, sustainability, or compliance question to the RFx questionnaire.",

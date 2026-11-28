@@ -127,6 +127,8 @@ async function generateSahyadriPdf(): Promise<void> {
 
     ITHW_LINE_ITEMS.forEach((item, idx) => {
       if (idx === 19) {
+        doc.moveDown(0.3);
+        doc.font("Helvetica-Oblique").fontSize(7.5).text("*See Page 2 footnotes for applicable annual volume discounts, BIOS imaging fees & insured freight terms.", 40, doc.y, { width: 515 });
         doc.addPage();
         doc.fontSize(9).font("Helvetica-Bold").text("SAHYADRI ENTERPRISE IT SOLUTIONS — COMMERCIAL SCHEDULE (CONT.)");
         doc.moveDown(0.4);
@@ -149,7 +151,7 @@ async function generateSahyadriPdf(): Promise<void> {
     doc.font("Helvetica-Bold").fontSize(8.5).text("*COMMERCIAL FOOTNOTES & STAGING CONDITIONS (IMPORTANT):", 40, doc.y, { width: 515 });
     doc.moveDown(0.25);
     doc.font("Helvetica").fontSize(8).text(
-      "1. Annual Enterprise Rebate: A 4.0% volume rebate applies retroactively on Lines 1 through 14 (SKU-01 to SKU-14: Compute, Monitors, Docks & Desk Peripherals) upon annual off-take >= INR 2.0 Crore (Verve schedule qualifies).\n" +
+      "1. Annual Volume Discount (Rebate): A 4.0% volume discount applies retroactively on Lines 1 through 14 (SKU-01 to SKU-14: Compute, Monitors, Docks & Desk Peripherals) upon annual off-take >= INR 2.0 Crore (Verve schedule qualifies).\n" +
       "2. Zero-Touch BIOS Imaging & Asset Tagging Fee: An additional Rs. 1,850 per unit staging charge applies on compute endpoints SKU-01 through SKU-08 (SKU-01, SKU-02, SKU-03, SKU-04, SKU-05, SKU-06, SKU-07, SKU-08).\n" +
       "3. Insured Transit & Freight: Free local delivery in Mumbai; 1.5% blended insured logistics surcharge across Bengaluru & Gurugram deliveries (applied uniformly as +1.5% freight factor).\n" +
       "4. GST: 18% GST extra as applicable. Rates locked for 12 months subject to +/-3% FX collar.",
