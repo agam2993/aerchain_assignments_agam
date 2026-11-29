@@ -87,9 +87,25 @@ async function generateOnePagePdf(): Promise<void> {
     section("4. Where the Interesting Problem Actually Is", [
       [
         "Commercial Ambiguity Under Asymmetric Risk",
-        "The hardest RFx problem isn't OCR or chatting over clean tables—it is resolving implicit commercial risk ('4% below last year, freight extra', 'per tray of 20', contingent rebates) without hiding uncertainty. The real unlock is trust-graded normalization: turning every messy cell into an auditable hypothesis before a single chart or award recommendation is rendered.",
+        "The hardest RFx problem isn't OCR or chatting over clean tables—it is resolving implicit commercial risk ('4% below last year, freight extra', 'per tray of 20', contingent rebates, silent 1-yr carry-in warranty drift) without hiding uncertainty. The real unlock is trust-graded normalization: turning every messy cell into an auditable hypothesis before a single chart or award recommendation is rendered.",
       ],
     ]);
+
+    // Footer with all live URLs & repo
+    doc.rect(36, 748, 523, 50).fillAndStroke("#f8fafc", "#cbd5e1");
+    doc.fillColor("#0f172a").font("Helvetica-Bold").fontSize(8).text("Live Prototypes & Submission Deliverables", 46, 756);
+    doc.fillColor("#334155").font("Helvetica").fontSize(7.5).text(
+      "Primary (IT Hardware): https://aerchain-assignments-agam.vercel.app   |   Secondary (Packaging): https://aerchain-packaging-agam.vercel.app",
+      46,
+      769,
+      { width: 505 }
+    );
+    doc.fillColor("#475569").font("Helvetica").fontSize(7.5).text(
+      "Deck: Aerchain_Kill_The_Quote_Spreadsheet_Deck.pptx   |   Source: https://github.com/agam2993/aerchain_assignments_agam",
+      46,
+      782,
+      { width: 505 }
+    );
 
     doc.end();
     stream.on("finish", () => resolve());
@@ -272,17 +288,17 @@ async function generateDeckPptx(): Promise<void> {
         { text: "System Handling & Trust Flag", options: { bold: true, fill: { color: DARK }, color: "FFFFFF" } },
       ],
       ["Meridian Tech", ".xlsx (3 tabs)", "Renamed headers, formulas, +2.5% transit in Tab 3", "Verified; applies +2.5% transit into Landed INR (93/100 PASS)"],
-      ["Sahyadri IT", ".pdf (2 pages)", "-4% volume discount (1-14) & +Rs.1,850 BIOS fee in Page 2 footnote", "Converted; formula trace shows discount + staging fee (86/100 PASS)"],
-      ["Deccan Infotech", ".docx (Prose)", "Narrative paragraphs; omits SKU-22, 27, 30 (27/30 only)", "Flags Missing; separates Rs.371.09L raw vs Rs.390.01L imputed (79/100 PASS)"],
+      ["Sahyadri IT", ".pdf (2 pages)", "-4% discount (Rs.2 Cr min off-take) & +Rs.1,850 BIOS fee on P2", "Converted; formula trace + split clawback watch (86/100 PASS)"],
+      ["Deccan Infotech", ".docx (Prose)", "27/30 lines only (omits SKU-22,27,30) + SKU-04 Spec Drift", "Missing imputed (Rs.390.01L) + SKU-04 1-Yr vs 3-Yr flagged (79/100 PASS)"],
       ["Apex Global", "Angled .jpg", "-6.2 deg desk photo, USD, per carton(10)/tray(20)/lot(50)", "Converted (FX x UOM) + Mandatory MAF/BIS FAIL (58/100)"],
-      ["Bharat MicroTech", "Email (.txt)", "-4% (1-6), -Rs.1,200 (7-14), rest last yr, +3.5% freight", "Assumed; resolves against FY25 baseline + MAF FAIL (64/100)"],
+      ["Bharat MicroTech", "Email (.txt)", "-4% (1-6), -Rs.1,200 (7-14), rest last yr, +3.5% freight, Net-15 Adv", "Assumed vs FY25 + WACC penalty + MAF FAIL (64/100)"],
     ];
     s.addTable(rows as PptxGenJS.TableRow[], {
       x: 0.6,
       y: 1.45,
       w: 12.1,
-      colW: [2.1, 1.5, 4.2, 4.3],
-      fontSize: 10.5,
+      colW: [2.0, 1.45, 4.25, 4.4],
+      fontSize: 10.2,
       border: { pt: 0.5, color: "CBD5E1" },
       margin: 6,
     });
@@ -311,17 +327,17 @@ async function generateDeckPptx(): Promise<void> {
       color: DARK,
     });
     const trustPoints = [
-      "1. Cell Provenance Drawer: Click any cell to inspect raw quoted string, source location, conversion math, confidence %, and original angled photo/doc.",
-      "2. Trust & Review Queue: Explicitly separates Verified, Converted (FX/UOM/Footnote), Assumed (relative/last-year), and Missing lines.",
-      "3. Human-in-the-Loop Override: Buyer can approve or override any rate live—immediately recalculating matrix totals and Analyst Co-pilot scenarios.",
-      "4. Zero LLM Arithmetic: Gemini decides what scenario or filter to run; deterministic TypeScript executes all currency, UOM, and split math.",
+      "1. Cell Provenance & BAFO Audit Trail: Click any cell for raw value, source snippet/doc, math formula, confidence %, and v1 -> v2 revision history delta.",
+      "2. Spec Drift & Outlier Guardrails: Silent scope deviations (SKU-04 1-Yr Carry-In vs 3-Yr NBD) and >±40% baseline swings auto-flag Needs Review (confidence <=55%).",
+      "3. Macro Cost Normalization Toggles: Live switches for Working Capital (10% p.a. WACC across Net-15 Adv to Net-45) and +7.5% Import Customs Duty (BCD).",
+      "4. Zero LLM Arithmetic + Human Override: Gemini chooses scenarios & queries; deterministic TypeScript executes math with instant buyer cell overrides.",
     ];
     s.addText(trustPoints.join("\n\n"), {
       x: 0.7,
-      y: 1.6,
+      y: 1.5,
       w: 11.8,
-      h: 3.4,
-      fontSize: 14,
+      h: 3.7,
+      fontSize: 13.5,
       color: SLATE,
       lineSpacingMultiple: 1.25,
     });
@@ -360,14 +376,14 @@ async function generateDeckPptx(): Promise<void> {
       ["Single-Vendor Best (Sahyadri IT)", "Rs. 386.42 L", "Rs. 27.08 L (6.55%)", "100% Sahyadri IT; simplest contracting, misses Deccan networking/peripheral prices."],
       ["Quality-Gated Split (Recommended)", "Rs. 380.12 L", "Rs. 33.37 L (8.07%)", "Sahyadri (12 SKUs, 67.7%) + Deccan (15, 27.6%) + Meridian (3, 4.7%). Extra Rs. 6.29L saved."],
       ["70/30 Resilient Dual-Source", "Rs. 390.88 L (Clawback!)", "Rs. 22.61 L (5.47%)", "Split drops Sahyadri below Rs. 2.0 Cr threshold, forfeiting 4% discount (+Rs. 6.43L clawback)."],
-      ["Unconstrained Cheapest (Trap)", "Rs. 357.78 L", "Rs. 55.72 L (13.47%)", "98.9% goes to Apex Global (no India OEM MAF / BIS CRS)—unacceptable compliance risk."],
+      ["Unconstrained Cheapest (Trap)", "Rs. 357.78 L", "Rs. 55.72 L (13.47%)", "98.9% to Apex Global (no India MAF/BIS CRS). With 10% WACC + 7.5% BCD -> collapses to 3 SKUs (Rs. 378.44L)."],
     ];
     s.addTable(scenRows as PptxGenJS.TableRow[], {
       x: 0.6,
       y: 1.5,
       w: 12.1,
-      colW: [3.2, 1.7, 2.0, 5.2],
-      fontSize: 11,
+      colW: [3.15, 1.75, 1.95, 5.25],
+      fontSize: 10.5,
       border: { pt: 0.5, color: "CBD5E1" },
       margin: 7,
     });
