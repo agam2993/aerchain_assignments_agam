@@ -30,26 +30,31 @@ export async function POST(req: Request) {
     messages,
     rfx = defaultRfx,
     vendors = [],
+    includeWorkingCapital = false,
+    includeCustomsDuty = false,
   }: {
     messages: UIMessage[];
     rfx?: RfxDocument;
     vendors?: VendorSubmission[];
+    includeWorkingCapital?: boolean;
+    includeCustomsDuty?: boolean;
   } = await req.json();
 
   const extractedCount = vendors.filter((v) => v.extractionMeta.mode !== "not_extracted").length;
 
-  const instructions = `You are Aerchain's AI Procurement Analyst Co-pilot helping a senior buyer interrogate normalized multi-vendor quotes for ${rfx.id} (${rfx.title}) with ~₹4.16 Crore annual spend across 30 SKUs.
+  const instructions = `You are Aerchain's AI Procurement Analyst Co-pilot helping a senior buyer interrogate normalized multi-vendor quotes for ${rfx.id} (${rfx.title}) with ~₹4.13 Crore annual spend across 30 SKUs.
 
 CRITICAL INTEGRITY RULES:
-1. NEVER calculate totals, savings, or splits in your head. ALWAYS call the deterministic tools ('get_comparison_summary', 'query_sku_matrix', 'run_award_scenario') to get exact numbers grounded in the live extracted vendor dataset (including any human overrides the buyer made).
+1. NEVER calculate totals, savings, or splits in your head. ALWAYS call the deterministic tools ('get_comparison_summary', 'query_sku_matrix', 'run_award_scenario') to get exact numbers grounded in the live extracted vendor dataset (including any human overrides or v2 revisions the buyer applied).
 2. Explicitly call out "ugly edges" and trust caveats whenever relevant:
    - Missing lines (e.g., partial 27/30 quotes where raw quoted spend looks artificially low until imputed).
-   - Quality knockouts (vendors failing mandatory BST COA or scoring <${rfx.qualityPassThreshold}/100).
-   - Assumed/derived cells (e.g., relative rules like "-4% vs last year" or "₹/kg", "same as last year" assumptions, estimated freight, USD FX rate ₹${rfx.fxAssumptions.USD_TO_INR}).
-   - Buried commercial footnotes (volume rebates contingent on annual off-take, BIOS imaging / tooling fees, Net-15 vs Net-45 payment terms).
-3. Whenever a comparison, vendor breakdown, or savings comparison benefits from a visual chart, call 'render_chart' in addition to your written table/analysis.
+   - Quality knockouts (vendors failing mandatory MAF/BIS/BST COA or scoring <${rfx.qualityPassThreshold}/100).
+   - Conditional rebate clawbacks (e.g., if a split pushes a vendor below their annual volume discount threshold, 'rebateClawbackWarnings' flags the forfeited discount!).
+   - Spec drift & outlier guardrails (e.g., 1-Yr Carry-In Warranty instead of 3-Yr NBD Onsite, or >±40% variance flagged as Needs Review).
+   - Working capital (10% p.a. WACC penalty on Net-15 Advance / LC vs Net 45) & Import Customs Duty (+7.5% BCD on CIF USD imports).
+3. Whenever a comparison, vendor breakdown, or savings comparison benefits from a visual chart, call 'render_chart' in addition to your written Markdown table/analysis.
 4. Format currency clearly in Indian notation (₹ Lakhs / ₹ Crore and ₹/unit) and present crisp tables and executive recommendations a VP of Procurement can sign off on.
-5. Current state: ${extractedCount} of ${vendors.length} vendors extracted.`;
+5. Current state: ${extractedCount} of ${vendors.length} vendors extracted | Working Capital toggle: ${includeWorkingCapital ? "ON" : "OFF"} | Customs Duty toggle: ${includeCustomsDuty ? "ON" : "OFF"}.`;
 
   const result = streamText({
     model: google(CHAT_MODEL),
@@ -60,12 +65,21 @@ CRITICAL INTEGRITY RULES:
     tools: {
       get_comparison_summary: tool({
         description:
-          "Get exact computed totals, SKU coverage (X/30), quality scores, knockouts, imputed apples-to-apples basket spend, trust cell counts, and commercial caveats for all vendors.",
+          "Get exact computed totals, SKU coverage (X/30), quality scores, knockouts, imputed apples-to-apples basket spend, trust cell counts, spec-drift counts, and commercial caveats for all vendors.",
         inputSchema: z.object({
           includeTrustBreakdown: z.boolean().optional(),
+          includeWorkingCapitalCost: z.boolean().optional(),
+          includeImportCustomsDuty: z.boolean().optional(),
         }),
-        execute: async () => {
-          const metrics = vendors.map((v) => computeVendorMetrics(v, rfx));
+        execute: async ({
+          includeWorkingCapitalCost,
+          includeImportCustomsDuty,
+        }) => {
+          const flags = {
+            includeWorkingCapital: includeWorkingCapitalCost ?? includeWorkingCapital,
+            includeCustomsDuty: includeImportCustomsDuty ?? includeCustomsDuty,
+          };
+          const metrics = vendors.map((v) => computeVendorMetrics(v, rfx, flags));
           return {
             rfxId: rfx.id,
             fxAssumptionUsdToInr: rfx.fxAssumptions.USD_TO_INR,
@@ -123,10 +137,15 @@ CRITICAL INTEGRITY RULES:
                   vendor: v.shortName,
                   qualityCleared: v.qualityCleared,
                   exWorksInr: getBaseUnitPrice(c),
-                  effectiveLandedInr: getEffectiveUnitPrice(c),
+                  effectiveLandedInr: getEffectiveUnitPrice(c, v, rfx, {
+                    includeWorkingCapital,
+                    includeCustomsDuty,
+                  }),
                   status: c?.status ?? "missing",
                   confidence: c?.confidence ?? 0,
                   formula: c?.conversionFormula ?? "Not quoted",
+                  specMismatchNote: c?.specMismatchNote ?? null,
+                  outlierVariancePct: c?.outlierVariancePct ?? null,
                   ambiguityNote: c?.ambiguityNote ?? null,
                 };
               });
@@ -168,6 +187,8 @@ CRITICAL INTEGRITY RULES:
             .number()
             .optional()
             .describe("Optional FX sensitivity override, e.g. 88.0 instead of 84.5"),
+          includeWorkingCapitalCost: z.boolean().optional(),
+          includeImportCustomsDuty: z.boolean().optional(),
           includeLineAllocations: z.boolean().optional(),
         }),
         execute: async ({
@@ -175,6 +196,8 @@ CRITICAL INTEGRITY RULES:
           excludeVendorIds,
           subCategoryFilter = "ALL",
           usdToInrOverride,
+          includeWorkingCapitalCost,
+          includeImportCustomsDuty,
           includeLineAllocations = false,
         }) => {
           const sim = simulateAwardScenario(vendors, rfx, {
@@ -182,6 +205,8 @@ CRITICAL INTEGRITY RULES:
             excludeVendorIds,
             subCategoryFilter: subCategoryFilter as SubCategory | "ALL",
             usdToInrOverride,
+            includeWorkingCapital: includeWorkingCapitalCost ?? includeWorkingCapital,
+            includeCustomsDuty: includeImportCustomsDuty ?? includeCustomsDuty,
           });
           return {
             scenarioName: sim.scenarioName,
@@ -196,6 +221,9 @@ CRITICAL INTEGRITY RULES:
             savingsInr: sim.savingsInr,
             savingsFormatted: formatInrCompact(sim.savingsInr),
             savingsPct: sim.savingsPct,
+            rebateClawbackWarnings: sim.rebateClawbackWarnings,
+            workingCapitalIncluded: sim.workingCapitalIncluded,
+            customsDutyIncluded: sim.customsDutyIncluded,
             vendorBreakdown: sim.vendorBreakdown.map((vb) => ({
               ...vb,
               annualSpendFormatted: formatInrCompact(vb.annualSpendInr),

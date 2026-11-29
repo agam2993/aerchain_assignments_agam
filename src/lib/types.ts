@@ -8,7 +8,7 @@ export interface RfxLineItem {
   name: string;
   spec: string;
   subCategory: SubCategory;
-  standardUom: string; // e.g. "per unit", "per pack", "per box", "per roll"
+  standardUom: string;
   weightKg: number | null;
   pcsPerPack: number | null;
   annualQty: number;
@@ -19,7 +19,7 @@ export interface RfxLineItem {
 export interface QuestionnaireItem {
   id: string;
   question: string;
-  weight: number; // out of 100 total
+  weight: number;
   mandatoryKnockout: boolean;
   requirement: string;
 }
@@ -37,7 +37,7 @@ export interface RfxDocument {
   };
   deliveryLocations: string[];
   paymentTermsTarget: string;
-  qualityPassThreshold: number; // e.g., 75
+  qualityPassThreshold: number;
   scopeSummary: string;
   commercialTerms: string[];
   lineItems: RfxLineItem[];
@@ -60,14 +60,18 @@ export interface NormalizedQuoteCell {
   rawUnitPrice: number | null;
   rawCurrency: "INR" | "USD" | null;
   rawUom: string | null;
-  normalizedUnitPriceInr: number | null; // Ex-works / base normalized to standardUom
+  normalizedUnitPriceInr: number | null; // Ex-works Ex-GST base normalized to standardUom
   effectiveLandedUnitPriceInr: number | null; // After freight/rebate/imaging-or-tooling adjustments
+  nonRebateLandedUnitPriceInr?: number | null; // Landed price if vendor's conditional volume discount threshold is breached
   conversionFormula: string;
-  confidence: number; // 0.0 to 1.0
+  confidence: number;
   status: CellTrustStatus;
   sourceExcerpt: string;
   sourceLocation: string;
   ambiguityNote: string | null;
+  specMismatchNote?: string | null; // e.g. "Quoted 1-Yr Carry-In instead of 3-Yr NBD"
+  outlierVariancePct?: number | null; // % diff vs FY25 baseline when flagged > ±40%
+  gstStripped?: boolean;
   humanApproved?: boolean;
   overriddenPriceInr?: number | null;
 }
@@ -78,6 +82,15 @@ export interface VendorQuestionnaireResponse {
   passed: boolean;
   score: number;
   evidenceNote: string;
+}
+
+export interface VendorRevisionEntry {
+  version: number;
+  skuId: string;
+  oldPriceInr: number | null;
+  newPriceInr: number;
+  note: string;
+  timestamp: string;
 }
 
 export interface VendorSubmission {
@@ -94,22 +107,28 @@ export interface VendorSubmission {
   fileName: string;
   filePath: string;
   rawSummaryNote: string;
+  revisionVersion?: number;
+  revisionHistory?: VendorRevisionEntry[];
   commercialTermsExtracted: {
     currencyQuoted: string;
     paymentTerms: string;
+    paymentDaysFromGrn?: number; // Net 45 = 45, Net 15 Adv = -15, 50% Adv/LC = -30
     freightClause: string;
     freightAdjustmentPct: number;
     rebateClause: string;
     rebatePctOnEligibleLines: number;
+    rebateMinThresholdInr?: number; // e.g., 20_000_000 (₹2.0 Cr)
     toolingFeePerPcNote: string;
     leadTimeDays: number;
     gstNote: string;
+    gstIncludedInQuote?: boolean;
+    importCustomsDutyPct?: number; // e.g., 7.5% BCD on CIF imports
   };
   questionnaireScore: number;
   mandatoryKnockoutFailed: boolean;
   qualityCleared: boolean;
   questionnaireResponses: VendorQuestionnaireResponse[];
-  cells: Record<string, NormalizedQuoteCell>; // keyed by skuId
+  cells: Record<string, NormalizedQuoteCell>;
   extractionMeta: {
     mode: "live_gemini" | "cached_baseline" | "not_extracted";
     modelUsed: string | null;
@@ -152,6 +171,9 @@ export interface ScenarioResult {
   baselineSpendInr: number;
   savingsInr: number;
   savingsPct: number;
+  rebateClawbackWarnings: string[];
+  workingCapitalIncluded: boolean;
+  customsDutyIncluded: boolean;
   vendorBreakdown: {
     vendorId: string;
     vendorName: string;

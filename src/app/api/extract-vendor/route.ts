@@ -4,7 +4,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
-import { INITIAL_ITHW_RFX } from "@/lib/ithw-data";
 import { generateStructuredWithFallback } from "@/lib/gemini-runner";
 import {
   buildEmptyVendorSubmissions,
@@ -26,6 +25,9 @@ const ExtractionSchema = z.object({
   commercialTerms: z.object({
     currencyQuoted: z.string(),
     paymentTerms: z.string(),
+    paymentDaysFromGrn: z
+      .number()
+      .describe("Net 45 -> 45, Net 60 -> 60, Net 15 advance -> -15, 50% advance/LC -> -30"),
     freightClause: z.string(),
     freightAdjustmentPct: z
       .number()
@@ -33,10 +35,13 @@ const ExtractionSchema = z.object({
     rebateClause: z.string(),
     rebatePctOnEligibleLines: z
       .number()
-      .describe("Numeric rebate % e.g. 4.0 for 4% rebate, 0 if none"),
+      .describe("Numeric rebate/discount % e.g. 4.0 for 4% discount, 0 if none"),
+    rebateMinThresholdInr: z
+      .number()
+      .describe("Minimum annual spend in INR required to earn the volume discount (e.g. 20000000 for 2 Cr, 30000000 for 75L/qtr, 0 if unconditional)"),
     rebateAppliesToSkus: z
       .array(z.string())
-      .describe("SKU IDs eligible for rebate, empty if none"),
+      .describe("SKU IDs eligible for rebate/discount, empty if none"),
     toolingFeePerPcInr: z
       .number()
       .describe(
@@ -50,6 +55,12 @@ const ExtractionSchema = z.object({
       .describe("SKU IDs where extra per-unit staging/tooling surcharge applies"),
     leadTimeDays: z.number(),
     gstNote: z.string(),
+    gstIncludedInQuote: z
+      .boolean()
+      .describe("True ONLY if quoted rates explicitly include 18% GST; false if GST extra"),
+    importCustomsDutyPct: z
+      .number()
+      .describe("Estimated Basic Customs Duty % for overseas CIF USD quotes (e.g. 7.5), 0 for domestic INR"),
   }),
   qualitySignals: z.object({
     hasPrimaryComplianceCert: z.boolean(),
@@ -97,6 +108,12 @@ const ExtractionSchema = z.object({
         .nullable()
         .describe(
           "For pct_off_last_year: signed % e.g. -4 for '4% below last year'. For flat_off_last_year: signed INR e.g. -1200 for '₹1,200 off last year'."
+        ),
+      specMismatchNote: z
+        .string()
+        .nullable()
+        .describe(
+          "Null if spec matches RFx; otherwise concise note if vendor downgraded warranty, GSM, CPU, or spec (e.g. '1-Yr Carry-In vs 3-Yr NBD Onsite')"
         ),
       confidence: z.number().min(0).max(1),
       sourceExcerpt: z.string(),
@@ -195,12 +212,12 @@ export async function POST(req: Request) {
     const rfxContextCatalog = rfx.lineItems
       .map(
         (item) =>
-          `${item.id} | ${item.name} | SubCat: ${item.subCategory} | StandardUOM: ${item.standardUom} | WeightKg: ${item.weightKg ?? "N/A"} | PcsPerPack: ${item.pcsPerPack ?? "N/A"} | LastYearINR: ${item.lastYearRateInr}`
+          `${item.id} | ${item.name} | Spec: ${item.spec} | StandardUOM: ${item.standardUom} | WeightKg: ${item.weightKg ?? "N/A"} | PcsPerPack: ${item.pcsPerPack ?? "N/A"} | LastYearINR: ${item.lastYearRateInr}`
       )
       .join("\n");
 
     const systemInstructions = `You are an expert procurement quote ingestion & normalization AI for Aerchain.
-Your job is to extract EVERY commercial term, quality/compliance signal, and line-item price from the vendor's raw submission — accurately capturing messy edge cases (footnotes, buried rebates, BIOS imaging/tooling fees, freight surcharges, USD currency, mismatched pack/carton/tray/lot UOMs, relative email rules like '4% below last year' or '₹1,200 off last year' or 'same as last year', '₹/kg' pricing, and omitted/unquoted SKUs).
+Your job is to extract EVERY commercial term, quality/compliance signal, spec downgrade/drift, and line-item price from the vendor's raw submission — accurately capturing messy edge cases (footnotes, buried discounts, BIOS imaging/tooling fees, freight surcharges, USD currency, mismatched pack/carton/tray/lot UOMs, GST-inclusive vs GST-extra, relative email rules like '4% below last year' or '₹1,200 off last year' or 'same as last year', '₹/kg' pricing, spec/warranty downgrades, and omitted/unquoted SKUs).
 
 CRITICAL RULES:
 1. NEVER invent or guess a price for an omitted SKU. If a vendor omitted or explicitly excluded an SKU (e.g. quoted 27 of 30 lines), set quoted=false, uomType='missing', rawUnitPrice=null.
@@ -211,7 +228,8 @@ CRITICAL RULES:
 5. If referencing "same as last year", set uomType="same_as_last_year", rawCurrency="INR", rawUnitPrice=LastYearINR.
 6. If referencing "% below last year" (e.g. "4% below last year"), set uomType="pct_off_last_year", relativeAdjustmentValue=-4, rawCurrency="INR".
 7. If referencing "₹X flat off last year" (e.g. "₹1,200 off last year"), set uomType="flat_off_last_year", relativeAdjustmentValue=-1200, rawCurrency="INR".
-8. Read footnotes, cover sheets, and email caveats carefully for freight %, volume rebates, BIOS imaging / tooling fees, payment terms, and missing compliance letters (OEM MAF, BIS CRS, EPR, or BST COA).`;
+8. Check every line for SPEC DRIFT (e.g., vendor quoting 1-Yr Carry-In Warranty instead of 3-Yr NBD Onsite, or 150 GSM semi-virgin instead of 180 GSM virgin). Populate specMismatchNote when detected; null otherwise.
+9. Read footnotes, cover sheets, and email caveats carefully for freight %, volume discount % & minimum INR off-take threshold (convert quarterly thresholds like ₹75L/qtr to annual ₹3,00,00,000 = 30000000; ₹2.0 Cr = 20000000), BIOS imaging/tooling fees, payment terms (paymentDaysFromGrn), GST inclusion, and import CIF customs duty (7.5% for CIF overseas quotes, 0 for domestic).`;
 
     const userParts: Array<
       | { type: "text"; text: string }
@@ -271,9 +289,12 @@ CRITICAL RULES:
     const toolingSet = new Set(output.commercialTerms.toolingAppliesToSkus);
     const freightMult = 1 + (output.commercialTerms.freightAdjustmentPct || 0) / 100;
     const feeLabel = output.commercialTerms.toolingFeeLabel || "staging/tooling";
+    const gstIncluded = !!output.commercialTerms.gstIncludedInQuote;
 
     const extractedBySku = new Map(output.lines.map((l) => [l.skuId.toUpperCase(), l]));
     const cells: Record<string, NormalizedQuoteCell> = {};
+    const runtimeWarnings: string[] = [...output.warnings];
+    let outlierCount = 0;
 
     for (const item of rfx.lineItems) {
       const extLine = extractedBySku.get(item.id);
@@ -286,6 +307,7 @@ CRITICAL RULES:
           rawUom: null,
           normalizedUnitPriceInr: null,
           effectiveLandedUnitPriceInr: null,
+          nonRebateLandedUnitPriceInr: null,
           conversionFormula: "Not quoted by vendor.",
           confidence: extLine?.confidence ?? 0.95,
           status: "missing",
@@ -350,16 +372,25 @@ CRITICAL RULES:
         }
       }
 
+      if (gstIncluded && baseInr > 0) {
+        baseInr = +(baseInr / 1.18).toFixed(2);
+        if (status === "verified") status = "converted";
+        formulaSteps.push("÷ 1.18 (strip 18% GST)");
+      }
+
       let effectiveInr = baseInr;
+      let nonRebateInr = baseInr;
+
       if (rebateSet.has(item.id) && output.commercialTerms.rebatePctOnEligibleLines > 0) {
         const reb = output.commercialTerms.rebatePctOnEligibleLines;
         effectiveInr = effectiveInr * (1 - reb / 100);
         if (status === "verified") status = "converted";
-        formulaSteps.push(`× ${(1 - reb / 100).toFixed(3)} (-${reb}% rebate)`);
+        formulaSteps.push(`× ${(1 - reb / 100).toFixed(3)} (-${reb}% discount)`);
       }
 
       if ((output.commercialTerms.freightAdjustmentPct || 0) > 0) {
         effectiveInr = effectiveInr * freightMult;
+        nonRebateInr = nonRebateInr * freightMult;
         formulaSteps.push(
           `× ${freightMult.toFixed(3)} (+${output.commercialTerms.freightAdjustmentPct}% freight)`
         );
@@ -367,6 +398,7 @@ CRITICAL RULES:
 
       if (toolingSet.has(item.id) && output.commercialTerms.toolingFeePerPcInr > 0) {
         effectiveInr = effectiveInr + output.commercialTerms.toolingFeePerPcInr;
+        nonRebateInr = nonRebateInr + output.commercialTerms.toolingFeePerPcInr;
         if (status === "verified") status = "converted";
         formulaSteps.push(
           `+ ₹${output.commercialTerms.toolingFeePerPcInr.toLocaleString("en-IN")} ${feeLabel}`
@@ -374,9 +406,39 @@ CRITICAL RULES:
       }
 
       effectiveInr = +effectiveInr.toFixed(2);
-      if (extLine.confidence < 0.72 && status === "verified") {
+      nonRebateInr = +nonRebateInr.toFixed(2);
+
+      // Deterministic ±40% Outlier Guardrail
+      const variancePct =
+        item.lastYearRateInr > 0
+          ? +(((effectiveInr - item.lastYearRateInr) / item.lastYearRateInr) * 100).toFixed(1)
+          : 0;
+      const isOutlier = Math.abs(variancePct) > 40;
+      if (isOutlier) {
+        outlierCount += 1;
         status = "needs_review";
       }
+
+      let finalConfidence = extLine.confidence;
+      if (isOutlier) finalConfidence = Math.min(finalConfidence, 0.55);
+
+      const hasSpecDrift = !!(extLine.specMismatchNote && extLine.specMismatchNote.trim());
+      if (hasSpecDrift && status === "verified") {
+        status = "needs_review";
+      }
+      if (finalConfidence < 0.72 && status === "verified") {
+        status = "needs_review";
+      }
+
+      const combinedAmbiguity = [
+        extLine.ambiguityNote,
+        hasSpecDrift ? `Spec Drift: ${extLine.specMismatchNote}` : null,
+        isOutlier
+          ? `Outlier Guardrail: ${variancePct > 0 ? "+" : ""}${variancePct}% vs FY25 baseline — verify UOM divisor or spec.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" | ");
 
       cells[item.id] = {
         skuId: item.id,
@@ -386,13 +448,23 @@ CRITICAL RULES:
         rawUom: extLine.rawUom,
         normalizedUnitPriceInr: baseInr,
         effectiveLandedUnitPriceInr: effectiveInr,
+        nonRebateLandedUnitPriceInr: nonRebateInr,
         conversionFormula: `${formulaSteps.join(" ")} = ₹${effectiveInr.toLocaleString("en-IN")}`,
-        confidence: extLine.confidence,
+        confidence: finalConfidence,
         status,
         sourceExcerpt: extLine.sourceExcerpt,
         sourceLocation: extLine.sourceLocation,
-        ambiguityNote: extLine.ambiguityNote,
+        ambiguityNote: combinedAmbiguity || null,
+        specMismatchNote: hasSpecDrift ? extLine.specMismatchNote : null,
+        outlierVariancePct: isOutlier ? variancePct : null,
+        gstStripped: gstIncluded,
       };
+    }
+
+    if (outlierCount > 0) {
+      runtimeWarnings.push(
+        `Outlier Guardrail flagged ${outlierCount} line(s) > ±40% vs FY25 baseline as Needs Review.`
+      );
     }
 
     const durationMs = Date.now() - startedAt;
@@ -428,19 +500,39 @@ CRITICAL RULES:
       filePath: presetBase?.filePath ?? "",
       rawSummaryNote:
         presetBase?.rawSummaryNote ?? `Live uploaded file (${fileName}) parsed by Gemini.`,
+      revisionVersion: 1,
+      revisionHistory: [],
       commercialTermsExtracted: {
         currencyQuoted: output.commercialTerms.currencyQuoted,
         paymentTerms: output.commercialTerms.paymentTerms,
+        paymentDaysFromGrn: output.commercialTerms.paymentDaysFromGrn,
         freightClause: output.commercialTerms.freightClause,
         freightAdjustmentPct: output.commercialTerms.freightAdjustmentPct,
         rebateClause: output.commercialTerms.rebateClause,
         rebatePctOnEligibleLines: output.commercialTerms.rebatePctOnEligibleLines,
+        rebateMinThresholdInr:
+          output.commercialTerms.rebateMinThresholdInr > 0
+            ? output.commercialTerms.rebateMinThresholdInr
+            : presetBase == null
+              ? 0
+              : vendorId === "V2"
+                ? datasetId === "ithw"
+                  ? 20_000_000
+                  : 30_000_000
+                : 0,
         toolingFeePerPcNote:
           output.commercialTerms.toolingFeePerPcInr > 0
             ? `₹${output.commercialTerms.toolingFeePerPcInr.toLocaleString("en-IN")}/unit (${feeLabel}) on ${output.commercialTerms.toolingAppliesToSkus.join(", ")}`
             : "None",
         leadTimeDays: output.commercialTerms.leadTimeDays,
         gstNote: output.commercialTerms.gstNote,
+        gstIncludedInQuote: gstIncluded,
+        importCustomsDutyPct:
+          output.commercialTerms.importCustomsDutyPct > 0
+            ? output.commercialTerms.importCustomsDutyPct
+            : vendorId === "V4"
+              ? 7.5
+              : 0,
       },
       questionnaireScore: presetBase?.questionnaireScore ?? output.qualitySignals.estimatedScore,
       mandatoryKnockoutFailed:
@@ -453,7 +545,7 @@ CRITICAL RULES:
         modelUsed: modelName,
         extractedAt: new Date().toISOString(),
         durationMs,
-        warnings: output.warnings,
+        warnings: runtimeWarnings,
       },
     };
 

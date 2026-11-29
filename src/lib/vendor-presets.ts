@@ -330,8 +330,9 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
         const imaging = item.lineNumber <= 8 ? 1850 : 0;
         const afterRebate = isRebate ? base * 0.96 : base;
         const eff = +(afterRebate * 1.015 + imaging).toFixed(2);
+        const nonRebateEff = +(base * 1.015 + imaging).toFixed(2);
         const parts = [`₹${base.toLocaleString("en-IN")}`];
-        if (isRebate) parts.push("× 0.96 (-4.0% vol rebate)");
+        if (isRebate) parts.push("× 0.96 (-4.0% vol discount)");
         parts.push("× 1.015 (+1.5% freight)");
         if (imaging > 0) parts.push("+ ₹1,850 BIOS imaging");
         cells[item.id] = {
@@ -342,6 +343,7 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
           rawUom: item.standardUom,
           normalizedUnitPriceInr: base,
           effectiveLandedUnitPriceInr: eff,
+          nonRebateLandedUnitPriceInr: nonRebateEff,
           conversionFormula: `${parts.join(" ")} = ₹${eff.toLocaleString("en-IN")}`,
           confidence: 0.95,
           status: isRebate || imaging > 0 ? "converted" : "verified",
@@ -359,10 +361,12 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
         commercialTermsExtracted: {
           currencyQuoted: "INR",
           paymentTerms: "Net 45 Days",
+          paymentDaysFromGrn: 45,
           freightClause: "+1.5% blended insured logistics (Free Mumbai, BLR/GGN extra)",
           freightAdjustmentPct: 1.5,
-          rebateClause: "4.0% retroactive rebate on SKU-01..14 (off-take ≥ ₹2.0 Cr/yr)",
+          rebateClause: "4.0% annual volume discount on SKU-01..14 (off-take ≥ ₹2.0 Cr/yr)",
           rebatePctOnEligibleLines: 4.0,
+          rebateMinThresholdInr: 20_000_000,
           toolingFeePerPcNote: "₹1,850/unit BIOS imaging & asset tagging on SKU-01..08",
           leadTimeDays: 4,
           gstNote: "18% GST extra",
@@ -404,6 +408,7 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
             ambiguityNote: "Partial quote: 27/30 lines covered. Imputed at FY25 baseline for fair basket comparison.",
           };
         } else {
+          const isDrift = item.id === "SKU-04";
           cells[item.id] = {
             skuId: item.id,
             rawQuotedText: `₹${rate.toLocaleString("en-IN")} ${item.standardUom}`,
@@ -413,11 +418,18 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
             normalizedUnitPriceInr: rate,
             effectiveLandedUnitPriceInr: rate,
             conversionFormula: `₹${rate.toLocaleString("en-IN")} FOR Destination (0% extra freight)`,
-            confidence: 0.95,
-            status: "verified",
-            sourceExcerpt: `Prose paragraph: "${item.id} ... at ₹${rate.toLocaleString("en-IN")} ${item.standardUom}"`,
+            confidence: isDrift ? 0.85 : 0.95,
+            status: isDrift ? "needs_review" : "verified",
+            sourceExcerpt: isDrift
+              ? `Prose paragraph: "SKU-04 (14\\" Sales & Ops Laptop — NOTE: quoted with 1-Yr Carry-In Depot Warranty instead of 3-Yr NBD Onsite) at ₹${rate.toLocaleString("en-IN")}/unit"`
+              : `Prose paragraph: "${item.id} ... at ₹${rate.toLocaleString("en-IN")} ${item.standardUom}"`,
             sourceLocation: `Word Doc Section ${item.lineNumber <= 8 ? 2 : item.lineNumber <= 16 ? 3 : 4}`,
-            ambiguityNote: null,
+            ambiguityNote: isDrift
+              ? "Spec Drift detected: Quoted 1-Yr Carry-In Depot Warranty instead of RFx-required 3-Yr NBD Onsite."
+              : null,
+            specMismatchNote: isDrift
+              ? "1-Yr Carry-In Depot Warranty vs RFx 3-Yr NBD Onsite"
+              : null,
           };
         }
       }
@@ -477,6 +489,7 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
         commercialTermsExtracted: {
           currencyQuoted: "USD (Converted @ ₹84.50)",
           paymentTerms: "LC / 50% Advance + 50% BL",
+          paymentDaysFromGrn: -30,
           freightClause: "CIF Chennai / BLR Airport (16–20 day import clearance)",
           freightAdjustmentPct: 0,
           rebateClause: "None",
@@ -484,6 +497,7 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
           toolingFeePerPcNote: "None",
           leadTimeDays: 18,
           gstNote: "Customs IGST / carry-in warranty",
+          importCustomsDutyPct: 7.5,
         },
         questionnaireScore: q.score,
         mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
@@ -539,6 +553,7 @@ export function buildVerifiedIthwReferenceSubmissions(): VendorSubmission[] {
       commercialTermsExtracted: {
         currencyQuoted: "INR",
         paymentTerms: "Net 15 Advance (Working Capital Penalty)",
+        paymentDaysFromGrn: -15,
         freightClause: "Insured freight extra at actuals (~3.5% blended estimate)",
         freightAdjustmentPct: 3.5,
         rebateClause: "None",
@@ -633,8 +648,9 @@ export function buildVerifiedReferenceSubmissions(
         const tooling = ["SKU-04", "SKU-07", "SKU-19"].includes(item.id) ? 1.2 : 0;
         const afterRebate = isRebate ? base * (1 - 0.035) : base;
         const eff = +(afterRebate * 1.02 + tooling).toFixed(2);
+        const nonRebateEff = +(base * 1.02 + tooling).toFixed(2);
         const parts = [`₹${base.toFixed(2)}`];
-        if (isRebate) parts.push("× 0.965 (-3.5% vol rebate)");
+        if (isRebate) parts.push("× 0.965 (-3.5% vol discount)");
         parts.push("× 1.02 (+2.0% freight)");
         if (tooling > 0) parts.push("+ ₹1.20 tooling");
         cells[item.id] = {
@@ -645,6 +661,7 @@ export function buildVerifiedReferenceSubmissions(
           rawUom: item.standardUom,
           normalizedUnitPriceInr: base,
           effectiveLandedUnitPriceInr: eff,
+          nonRebateLandedUnitPriceInr: nonRebateEff,
           conversionFormula: `${parts.join(" ")} = ₹${eff.toFixed(2)}`,
           confidence: 0.94,
           status: isRebate || tooling > 0 ? "converted" : "verified",
@@ -662,10 +679,12 @@ export function buildVerifiedReferenceSubmissions(
         commercialTermsExtracted: {
           currencyQuoted: "INR",
           paymentTerms: "Net 45 Days",
+          paymentDaysFromGrn: 45,
           freightClause: "+2.0% blended freight across Bhiwandi & Manesar (Free BLR)",
           freightAdjustmentPct: 2.0,
-          rebateClause: "3.5% retroactive rebate on SKU-01..16 (off-take ≥ ₹75L/qtr)",
+          rebateClause: "3.5% annual volume discount on SKU-01..16 (off-take ≥ ₹75L/qtr)",
           rebatePctOnEligibleLines: 3.5,
+          rebateMinThresholdInr: 30_000_000,
           toolingFeePerPcNote: "₹1.20/pc extra on SKU-04, SKU-07, SKU-19",
           leadTimeDays: 4,
           gstNote: "18% GST extra",
@@ -707,6 +726,7 @@ export function buildVerifiedReferenceSubmissions(
             ambiguityNote: "Partial quote: 27/30 lines covered. Imputed at baseline for full-basket comparison.",
           };
         } else {
+          const isDrift = item.id === "SKU-04";
           cells[item.id] = {
             skuId: item.id,
             rawQuotedText: `₹${rate.toFixed(2)} ${item.standardUom}`,
@@ -716,11 +736,18 @@ export function buildVerifiedReferenceSubmissions(
             normalizedUnitPriceInr: rate,
             effectiveLandedUnitPriceInr: rate,
             conversionFormula: `₹${rate.toFixed(2)} FOR Destination (0% extra freight)`,
-            confidence: 0.95,
-            status: "verified",
-            sourceExcerpt: `Prose paragraph: "${item.id} ... at ₹${rate.toFixed(2)} ${item.standardUom}"`,
+            confidence: isDrift ? 0.85 : 0.95,
+            status: isDrift ? "needs_review" : "verified",
+            sourceExcerpt: isDrift
+              ? `Prose paragraph: "SKU-04 (20x16x14\\" Die-Cut Export — NOTE: offered in 150 GSM semi-virgin liner instead of 180 GSM moisture-barrier virgin kraft) is quoted at ₹${rate.toFixed(2)}/box"`
+              : `Prose paragraph: "${item.id} ... at ₹${rate.toFixed(2)} ${item.standardUom}"`,
             sourceLocation: `Word Doc Section ${item.lineNumber <= 8 ? 2 : item.lineNumber <= 16 ? 3 : item.lineNumber <= 23 ? 4 : 5}`,
-            ambiguityNote: null,
+            ambiguityNote: isDrift
+              ? "Spec Drift detected: Offered 150 GSM semi-virgin liner instead of RFx 180 GSM moisture-barrier virgin kraft."
+              : null,
+            specMismatchNote: isDrift
+              ? "150 GSM semi-virgin liner vs RFx 180 GSM virgin kraft"
+              : null,
           };
         }
       }
@@ -780,6 +807,7 @@ export function buildVerifiedReferenceSubmissions(
         commercialTermsExtracted: {
           currencyQuoted: "USD (Converted @ ₹84.50)",
           paymentTerms: "LC / 50% Advance + 50% BL",
+          paymentDaysFromGrn: -30,
           freightClause: "CIF Chennai / Nhava Sheva (inland haulage unclear)",
           freightAdjustmentPct: 0,
           rebateClause: "None",
@@ -787,6 +815,7 @@ export function buildVerifiedReferenceSubmissions(
           toolingFeePerPcNote: "None",
           leadTimeDays: 16,
           gstNote: "Import IGST/duty note ambiguous",
+          importCustomsDutyPct: 7.5,
         },
         questionnaireScore: q.score,
         mandatoryKnockoutFailed: q.mandatoryKnockoutFailed,
@@ -848,6 +877,7 @@ export function buildVerifiedReferenceSubmissions(
       commercialTermsExtracted: {
         currencyQuoted: "INR",
         paymentTerms: "Net 15 Advance (Working Capital Penalty)",
+        paymentDaysFromGrn: -15,
         freightClause: "Freight extra at actuals from Vapi (~5.5% blended estimate)",
         freightAdjustmentPct: 5.5,
         rebateClause: "None",

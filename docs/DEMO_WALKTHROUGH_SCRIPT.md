@@ -28,10 +28,10 @@ Use this script for your **Loom / Google Drive video** (the PDF brief asks to fo
 Open **Analyst & Award** and ask these 4 high-signal questions live:
 1. **The VP's Exact Question:**
    > *"What if we split it, cheapest per line, but only among vendors who cleared the quality questionnaire? Include a chart comparing all scenarios."*
-2. **Quantifying Supply Resilience:**
-   > *"Compare single-vendor Meridian vs Quality-Gated Split vs 70/30 Resilient Dual-Source. How much extra does resilience cost?"*
-3. **Interrogating Assumptions & Trust:**
-   > *"Why is Deccan Infotech's raw total misleading, and which numbers in the matrix rely on assumptions or conversions?"*
-4. **Live FX & Compliance Risk:**
-   > *"What happens if USD/INR moves to ₹88 and we reconsider Apex Global—does OEM MAF / BIS CRS risk outweigh the rate?"*
+2. **Conditional Volume Discount Clawback:**
+   > *"Compare single-vendor Sahyadri vs Quality-Gated Split vs 70/30 Resilient Dual-Source — does Sahyadri breach its ₹2.0 Cr volume discount threshold in any split?"*
+3. **Interrogating Assumptions, Spec Drift & Trust:**
+   > *"Why is Deccan Infotech's raw total misleading, and which SKUs have Spec Drift, assumptions, or conversions?"*
+4. **Working Capital, Customs Duty & FX Sensitivity:**
+   > *"What happens if we include Working Capital (10% WACC) and +7.5% Import Customs Duty, or if USD/INR moves to ₹88?"*
 - Finish by clicking **Export .xlsx** (3-tab Executive Award Workbook) and **Print Brief**.

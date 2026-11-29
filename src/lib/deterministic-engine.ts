@@ -7,12 +7,54 @@ import {
   VendorSubmission,
 } from "./types";
 
-export function getEffectiveUnitPrice(cell: NormalizedQuoteCell | undefined): number | null {
+export interface CostNormalizationFlags {
+  includeWorkingCapital?: boolean; // 10% p.a. WACC vs Net 45 Days target
+  includeCustomsDuty?: boolean; // Apply importCustomsDutyPct (e.g. +7.5% BCD on CIF USD imports)
+  usdToInrOverride?: number;
+}
+
+export function getWorkingCapitalMultiplier(vendor: VendorSubmission, enabled?: boolean): number {
+  if (!enabled) return 1;
+  const days = vendor.commercialTermsExtracted.paymentDaysFromGrn ?? 45;
+  const deltaDays = 45 - days; // positive = buyer pays earlier than Net 45
+  if (deltaDays <= 0) return 1;
+  return 1 + (deltaDays / 365) * 0.1; // 10% p.a. cost of capital
+}
+
+export function getCustomsDutyMultiplier(vendor: VendorSubmission, enabled?: boolean): number {
+  if (!enabled) return 1;
+  const bcd = vendor.commercialTermsExtracted.importCustomsDutyPct ?? 0;
+  return bcd > 0 ? 1 + bcd / 100 : 1;
+}
+
+export function getEffectiveUnitPrice(
+  cell: NormalizedQuoteCell | undefined,
+  vendor?: VendorSubmission,
+  rfx?: RfxDocument,
+  flags?: CostNormalizationFlags
+): number | null {
   if (!cell || cell.status === "missing") return null;
   if (cell.overriddenPriceInr != null && Number.isFinite(cell.overriddenPriceInr)) {
     return cell.overriddenPriceInr;
   }
-  return cell.effectiveLandedUnitPriceInr;
+  let price = cell.effectiveLandedUnitPriceInr;
+  if (price == null) return null;
+
+  if (
+    flags?.usdToInrOverride &&
+    cell.rawCurrency === "USD" &&
+    rfx &&
+    rfx.fxAssumptions.USD_TO_INR > 0
+  ) {
+    price = price * (flags.usdToInrOverride / rfx.fxAssumptions.USD_TO_INR);
+  }
+  if (vendor) {
+    price =
+      price *
+      getWorkingCapitalMultiplier(vendor, flags?.includeWorkingCapital) *
+      getCustomsDutyMultiplier(vendor, flags?.includeCustomsDuty);
+  }
+  return +price.toFixed(2);
 }
 
 export function getBaseUnitPrice(cell: NormalizedQuoteCell | undefined): number | null {
@@ -36,7 +78,6 @@ export interface VendorComputedMetrics {
   missingSkuIds: string[];
   exWorksQuotedSpendInr: number;
   effectiveQuotedSpendInr: number;
-  // Fair apples-to-apples spend: missing lines imputed using baseline (or best qualified alternative)
   imputedFullBasketSpendInr: number;
   baselineOnCoveredSkusInr: number;
   savingsVsBaselineOnCoveredPct: number;
@@ -49,6 +90,7 @@ export interface VendorComputedMetrics {
     needs_review: number;
     missing: number;
   };
+  specDriftCount: number;
   averageConfidence: number;
   freightClause: string;
   rebateClause: string;
@@ -58,7 +100,8 @@ export interface VendorComputedMetrics {
 
 export function computeVendorMetrics(
   vendor: VendorSubmission,
-  rfx: RfxDocument
+  rfx: RfxDocument,
+  flags?: CostNormalizationFlags
 ): VendorComputedMetrics {
   const trustCounts = {
     verified: 0,
@@ -74,6 +117,7 @@ export function computeVendorMetrics(
   let baselineOnCoveredSkusInr = 0;
   let fullBaselineSpendInr = 0;
   let coveredSkus = 0;
+  let specDriftCount = 0;
   let confidenceSum = 0;
   const missingSkuIds: string[] = [];
 
@@ -82,19 +126,19 @@ export function computeVendorMetrics(
     fullBaselineSpendInr += baselineLine;
 
     const cell = vendor.cells[item.id];
-    const eff = getEffectiveUnitPrice(cell);
+    const eff = getEffectiveUnitPrice(cell, vendor, rfx, flags);
     const base = getBaseUnitPrice(cell);
 
     if (!cell || eff == null || cell.status === "missing") {
       trustCounts.missing += 1;
       missingSkuIds.push(item.id);
-      // Impute at last-year baseline so incomplete vendors don't artificially appear cheapest
       imputedFullBasketSpendInr += baselineLine;
       continue;
     }
 
     coveredSkus += 1;
     trustCounts[cell.status] += 1;
+    if (cell.specMismatchNote) specDriftCount += 1;
     confidenceSum += cell.confidence;
 
     const effLine = item.annualQty * eff;
@@ -135,6 +179,7 @@ export function computeVendorMetrics(
     fullBaselineSpendInr: Math.round(fullBaselineSpendInr),
     savingsVsFullBaselinePct: +savingsVsFullBaselinePct.toFixed(2),
     trustCounts,
+    specDriftCount,
     averageConfidence: coveredSkus > 0 ? +(confidenceSum / coveredSkus).toFixed(2) : 0,
     freightClause: vendor.commercialTermsExtracted.freightClause,
     rebateClause: vendor.commercialTermsExtracted.rebateClause,
@@ -143,7 +188,7 @@ export function computeVendorMetrics(
   };
 }
 
-export interface ScenarioOptions {
+export interface ScenarioOptions extends CostNormalizationFlags {
   mode:
     | "single_vendor_best"
     | "cheapest_per_line_unconstrained"
@@ -151,33 +196,52 @@ export interface ScenarioOptions {
     | "resilient_70_30_split";
   excludeVendorIds?: string[];
   subCategoryFilter?: SubCategory | "ALL";
-  usdToInrOverride?: number; // Allows FX sensitivity testing (e.g., 84.5 -> 88.0)
 }
 
-function adjustEffectiveForFx(
+function getPriceWithClawbackOption(
   vendor: VendorSubmission,
-  cell: NormalizedQuoteCell,
+  cell: NormalizedQuoteCell | undefined,
   rfx: RfxDocument,
-  usdToInrOverride?: number
+  flags: CostNormalizationFlags,
+  forfeitRebate: boolean
 ): number | null {
-  const eff = getEffectiveUnitPrice(cell);
-  if (eff == null) return null;
+  if (!cell || cell.status === "missing") return null;
+  if (cell.overriddenPriceInr != null && Number.isFinite(cell.overriddenPriceInr)) {
+    return cell.overriddenPriceInr;
+  }
+  let base =
+    forfeitRebate && cell.nonRebateLandedUnitPriceInr != null
+      ? cell.nonRebateLandedUnitPriceInr
+      : cell.effectiveLandedUnitPriceInr;
+  if (base == null) return null;
+
   if (
-    usdToInrOverride &&
+    flags.usdToInrOverride &&
     cell.rawCurrency === "USD" &&
-    cell.overriddenPriceInr == null &&
     rfx.fxAssumptions.USD_TO_INR > 0
   ) {
-    return +(eff * (usdToInrOverride / rfx.fxAssumptions.USD_TO_INR)).toFixed(2);
+    base = base * (flags.usdToInrOverride / rfx.fxAssumptions.USD_TO_INR);
   }
-  return eff;
+  base =
+    base *
+    getWorkingCapitalMultiplier(vendor, flags.includeWorkingCapital) *
+    getCustomsDutyMultiplier(vendor, flags.includeCustomsDuty);
+
+  return +base.toFixed(2);
 }
 
-export function simulateAwardScenario(
+function runAllocationPass(
   vendors: VendorSubmission[],
   rfx: RfxDocument,
-  options: ScenarioOptions
-): ScenarioResult {
+  options: ScenarioOptions,
+  clawedBackVendorIds: Set<string>
+): {
+  allocations: AwardLineAllocation[];
+  vendorTotals: Map<
+    string,
+    { vendorName: string; skusWon: number; spend: number; qualityCleared: boolean }
+  >;
+} {
   const excluded = new Set(options.excludeVendorIds ?? []);
   const qualityGated =
     options.mode === "quality_gated_split" ||
@@ -196,11 +260,6 @@ export function simulateAwardScenario(
       : true
   );
 
-  const baselineSpendInr = targetItems.reduce(
-    (s, i) => s + i.annualQty * i.lastYearRateInr,
-    0
-  );
-
   const allocations: AwardLineAllocation[] = [];
   const vendorTotals = new Map<
     string,
@@ -217,16 +276,21 @@ export function simulateAwardScenario(
   }
 
   if (options.mode === "single_vendor_best") {
-    // Pick best full-coverage quality-cleared vendor
     const fullCoverageVendors = eligibleVendors.filter((v) =>
-      targetItems.every((item) => getEffectiveUnitPrice(v.cells[item.id]) != null)
+      targetItems.every((item) => getEffectiveUnitPrice(v.cells[item.id], v, rfx, options) != null)
     );
     const pool = fullCoverageVendors.length > 0 ? fullCoverageVendors : eligibleVendors;
     let bestVendor = pool[0];
     let bestSpend = Infinity;
     for (const v of pool) {
       const spend = targetItems.reduce((s, item) => {
-        const p = adjustEffectiveForFx(v, v.cells[item.id], rfx, options.usdToInrOverride);
+        const p = getPriceWithClawbackOption(
+          v,
+          v.cells[item.id],
+          rfx,
+          options,
+          clawedBackVendorIds.has(v.vendorId)
+        );
         return s + item.annualQty * (p ?? item.lastYearRateInr);
       }, 0);
       if (spend < bestSpend) {
@@ -238,8 +302,13 @@ export function simulateAwardScenario(
     if (bestVendor) {
       for (const item of targetItems) {
         const p =
-          adjustEffectiveForFx(bestVendor, bestVendor.cells[item.id], rfx, options.usdToInrOverride) ??
-          item.lastYearRateInr;
+          getPriceWithClawbackOption(
+            bestVendor,
+            bestVendor.cells[item.id],
+            rfx,
+            options,
+            clawedBackVendorIds.has(bestVendor.vendorId)
+          ) ?? item.lastYearRateInr;
         const spend = item.annualQty * p;
         const base = item.annualQty * item.lastYearRateInr;
         allocations.push({
@@ -264,7 +333,13 @@ export function simulateAwardScenario(
       const candidates = eligibleVendors
         .map((v) => ({
           vendor: v,
-          price: adjustEffectiveForFx(v, v.cells[item.id], rfx, options.usdToInrOverride),
+          price: getPriceWithClawbackOption(
+            v,
+            v.cells[item.id],
+            rfx,
+            options,
+            clawedBackVendorIds.has(v.vendorId)
+          ),
         }))
         .filter((c): c is { vendor: VendorSubmission; price: number } => c.price != null)
         .sort((a, b) => a.price - b.price);
@@ -295,7 +370,7 @@ export function simulateAwardScenario(
         savingsInr: Math.round(base - spend),
         rationale:
           candidates.length > 1
-            ? `70% @ ₹${primary.price.toFixed(2)} (${primary.vendor.shortName}) + 30% @ ₹${secondary.price.toFixed(2)} (${secondary.vendor.shortName})`
+            ? `70% @ ₹${primary.price.toLocaleString("en-IN")} (${primary.vendor.shortName}) + 30% @ ₹${secondary.price.toLocaleString("en-IN")} (${secondary.vendor.shortName})`
             : `Only 1 qualified vendor quoted`,
       });
 
@@ -312,12 +387,17 @@ export function simulateAwardScenario(
       }
     }
   } else {
-    // cheapest_per_line_unconstrained OR quality_gated_split
     for (const item of targetItems) {
       const candidates = eligibleVendors
         .map((v) => ({
           vendor: v,
-          price: adjustEffectiveForFx(v, v.cells[item.id], rfx, options.usdToInrOverride),
+          price: getPriceWithClawbackOption(
+            v,
+            v.cells[item.id],
+            rfx,
+            options,
+            clawedBackVendorIds.has(v.vendorId)
+          ),
         }))
         .filter((c): c is { vendor: VendorSubmission; price: number } => c.price != null)
         .sort((a, b) => a.price - b.price);
@@ -349,18 +429,84 @@ export function simulateAwardScenario(
     }
   }
 
-  const totalLandedSpendInr = allocations.reduce((s, a) => s + a.annualSpendInr, 0);
-  const savingsInr = Math.round(baselineSpendInr - totalLandedSpendInr);
-  const savingsPct = baselineSpendInr > 0 ? +((savingsInr / baselineSpendInr) * 100).toFixed(2) : 0;
+  return { allocations, vendorTotals };
+}
 
-  const vendorBreakdown = Array.from(vendorTotals.entries())
+export function simulateAwardScenario(
+  vendors: VendorSubmission[],
+  rfx: RfxDocument,
+  options: ScenarioOptions
+): ScenarioResult {
+  const qualityGated =
+    options.mode === "quality_gated_split" ||
+    options.mode === "single_vendor_best" ||
+    options.mode === "resilient_70_30_split";
+
+  const targetItems = rfx.lineItems.filter((item) =>
+    options.subCategoryFilter && options.subCategoryFilter !== "ALL"
+      ? item.subCategory === options.subCategoryFilter
+      : true
+  );
+  const baselineSpendInr = targetItems.reduce(
+    (s, i) => s + i.annualQty * i.lastYearRateInr,
+    0
+  );
+
+  // Pass 1: Evaluate split assuming rebates apply
+  const pass1 = runAllocationPass(vendors, rfx, options, new Set());
+  const pass1Spend = pass1.allocations.reduce((s, a) => s + a.annualSpendInr, 0);
+
+  // Check conditional volume-discount threshold clawbacks
+  const clawedBackIds = new Set<string>();
+  const rebateClawbackWarnings: string[] = [];
+
+  for (const v of vendors) {
+    const threshold = v.commercialTermsExtracted.rebateMinThresholdInr ?? 0;
+    const rebatePct = v.commercialTermsExtracted.rebatePctOnEligibleLines ?? 0;
+    if (threshold > 0 && rebatePct > 0) {
+      const vt = pass1.vendorTotals.get(v.vendorId);
+      if (vt && vt.spend > 0 && vt.spend < threshold) {
+        clawedBackIds.add(v.vendorId);
+      }
+    }
+  }
+
+  const finalPass =
+    clawedBackIds.size > 0
+      ? runAllocationPass(vendors, rfx, options, clawedBackIds)
+      : pass1;
+
+  const totalLandedSpendInr = finalPass.allocations.reduce(
+    (s, a) => s + a.annualSpendInr,
+    0
+  );
+
+  if (clawedBackIds.size > 0) {
+    const clawbackDelta = Math.round(totalLandedSpendInr - pass1Spend);
+    for (const vid of clawedBackIds) {
+      const v = vendors.find((x) => x.vendorId === vid)!;
+      const vt = pass1.vendorTotals.get(vid)!;
+      const threshold = v.commercialTermsExtracted.rebateMinThresholdInr!;
+      const rebatePct = v.commercialTermsExtracted.rebatePctOnEligibleLines;
+      rebateClawbackWarnings.push(
+        `Rebate Threshold Clawback: ${v.shortName} was allocated ${formatInrCompact(vt.spend)} (< ${formatInrCompact(threshold)} minimum off-take), forfeiting the ${rebatePct}% volume discount (+${formatInrCompact(Math.max(0, clawbackDelta))} net cost impact after re-optimizing split).`
+      );
+    }
+  }
+
+  const savingsInr = Math.round(baselineSpendInr - totalLandedSpendInr);
+  const savingsPct =
+    baselineSpendInr > 0 ? +((savingsInr / baselineSpendInr) * 100).toFixed(2) : 0;
+
+  const vendorBreakdown = Array.from(finalPass.vendorTotals.entries())
     .filter(([, v]) => v.spend > 0)
     .map(([vendorId, v]) => ({
       vendorId,
       vendorName: v.vendorName,
       skusWon: v.skusWon,
       annualSpendInr: Math.round(v.spend),
-      sharePct: totalLandedSpendInr > 0 ? +((v.spend / totalLandedSpendInr) * 100).toFixed(1) : 0,
+      sharePct:
+        totalLandedSpendInr > 0 ? +((v.spend / totalLandedSpendInr) * 100).toFixed(1) : 0,
       qualityCleared: v.qualityCleared,
     }))
     .sort((a, b) => b.annualSpendInr - a.annualSpendInr);
@@ -387,18 +533,21 @@ export function simulateAwardScenario(
     scenarioName: names[options.mode],
     description: descriptions[options.mode],
     qualityGated,
-    coveredSkus: allocations.length,
+    coveredSkus: finalPass.allocations.length,
     totalSkus: targetItems.length,
     totalLandedSpendInr: Math.round(totalLandedSpendInr),
     baselineSpendInr: Math.round(baselineSpendInr),
     savingsInr,
     savingsPct,
+    rebateClawbackWarnings,
+    workingCapitalIncluded: !!options.includeWorkingCapital,
+    customsDutyIncluded: !!options.includeCustomsDuty,
     vendorBreakdown,
     missingSkuHandling:
-      allocations.length === targetItems.length
+      finalPass.allocations.length === targetItems.length
         ? "100% of SKUs covered across selected vendor pool."
-        : `${targetItems.length - allocations.length} SKUs unquoted in selected pool.`,
-    allocations,
+        : `${targetItems.length - finalPass.allocations.length} SKUs unquoted in selected pool.`,
+    allocations: finalPass.allocations,
   };
 }
 

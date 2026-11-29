@@ -30,13 +30,17 @@ import { MarkdownMessage } from "@/components/MarkdownMessage";
 interface Props {
   rfx: RfxDocument;
   vendors: VendorSubmission[];
+  includeWorkingCapital: boolean;
+  includeCustomsDuty: boolean;
+  onToggleWorkingCapital: () => void;
+  onToggleCustomsDuty: () => void;
 }
 
 const KILLER_ITHW_QUESTIONS = [
   "What if we split it, cheapest per line, but only among vendors who cleared the quality questionnaire? Include a chart comparing all scenarios.",
-  "Compare single-vendor Meridian vs Quality-Gated Split vs 70/30 Resilient Dual-Source. How much extra does resilience cost?",
-  "Why is Deccan Infotech's raw total misleading, and which numbers in the matrix rely on assumptions or conversions?",
-  "What happens if USD/INR moves to ₹88 and we reconsider Apex Global—does OEM MAF / BIS CRS risk outweigh the rate?",
+  "Compare single-vendor Sahyadri vs Quality-Gated Split vs 70/30 Resilient Dual-Source — does Sahyadri breach its ₹2.0 Cr volume discount threshold in any split?",
+  "Why is Deccan Infotech's raw total misleading, and which SKUs have Spec Drift, assumptions, or conversions?",
+  "What happens if we include Working Capital (10% WACC) and +7.5% Import Customs Duty, or if USD/INR moves to ₹88?",
 ];
 
 const KILLER_PKG_QUESTIONS = [
@@ -81,7 +85,14 @@ function AnalystChartCard({ spec }: { spec: ChartSeriesSpec }) {
   );
 }
 
-export function AnalystCopilotStage({ rfx, vendors }: Props) {
+export function AnalystCopilotStage({
+  rfx,
+  vendors,
+  includeWorkingCapital,
+  includeCustomsDuty,
+  onToggleWorkingCapital,
+  onToggleCustomsDuty,
+}: Props) {
   const killerQuestions =
     rfx.datasetId === "packaging" ? KILLER_PKG_QUESTIONS : KILLER_ITHW_QUESTIONS;
   const [input, setInput] = useState("");
@@ -102,13 +113,21 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
   const isBusy = status === "streaming" || status === "submitted";
 
   const activeScenario = useMemo(
-    () => simulateAwardScenario(vendors, rfx, { mode: scenarioMode }),
-    [vendors, rfx, scenarioMode]
+    () =>
+      simulateAwardScenario(vendors, rfx, {
+        mode: scenarioMode,
+        includeWorkingCapital,
+        includeCustomsDuty,
+      }),
+    [vendors, rfx, scenarioMode, includeWorkingCapital, includeCustomsDuty]
   );
 
   const handleAsk = (text: string) => {
     if (!text.trim() || isBusy) return;
-    sendMessage({ text }, { body: { rfx, vendors } });
+    sendMessage(
+      { text },
+      { body: { rfx, vendors, includeWorkingCapital, includeCustomsDuty } }
+    );
     setInput("");
   };
 
@@ -347,6 +366,24 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
               4. Unconstrained Cheapest-Per-Line (Ignores Quality Gate)
             </option>
           </select>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-700">
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={includeWorkingCapital}
+                onChange={onToggleWorkingCapital}
+              />
+              <span>Working Capital (10% WACC)</span>
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={includeCustomsDuty}
+                onChange={onToggleCustomsDuty}
+              />
+              <span>Import Duty (+7.5% BCD)</span>
+            </label>
+          </div>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
@@ -376,10 +413,20 @@ export function AnalystCopilotStage({ rfx, vendors }: Props) {
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-800">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                <strong>Compliance Warning:</strong> This unconstrained scenario awards lines to vendors who failed mandatory BST lab certification / quality knockouts.
+                <strong>Compliance Warning:</strong> This unconstrained scenario awards lines to vendors who failed mandatory quality/compliance knockouts.
               </span>
             </div>
           )}
+
+          {activeScenario.rebateClawbackWarnings.map((w, idx) => (
+            <div
+              key={idx}
+              className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-950"
+            >
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>{w}</span>
+            </div>
+          ))}
 
           {/* Vendor Allocation Share */}
           <div className="space-y-2 rounded-lg border border-slate-200 p-3">

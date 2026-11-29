@@ -15,6 +15,8 @@ import {
   Loader2,
   AlertCircle,
   ArrowRight,
+  GitPullRequest,
+  X,
 } from "lucide-react";
 import { RfxDocument, VendorSubmission } from "@/lib/types";
 import { getPresetsForDataset } from "@/lib/vendor-presets";
@@ -55,6 +57,9 @@ export function IngestionStage({
   const [extractingIds, setExtractingIds] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [previewVendor, setPreviewVendor] = useState<VendorSubmission | null>(null);
+  const [reviseVendor, setReviseVendor] = useState<VendorSubmission | null>(null);
+  const [revisionText, setRevisionText] = useState("");
+  const [revising, setRevising] = useState(false);
   const [customUploading, setCustomUploading] = useState(false);
 
   const datasetPresets = getPresetsForDataset(rfx.datasetId ?? "ithw");
@@ -125,6 +130,27 @@ export function IngestionStage({
 
   function openSourcePreview(v: VendorSubmission) {
     setPreviewVendor(v);
+  }
+
+  async function submitRevision() {
+    if (!reviseVendor || !revisionText.trim()) return;
+    setRevising(true);
+    try {
+      const res = await fetch("/api/revise-vendor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vendor: reviseVendor, rfx, revisionText }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Revision failed");
+      onVendorUpdated(data.vendor as VendorSubmission);
+      setReviseVendor(null);
+      setRevisionText("");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to apply revision");
+    } finally {
+      setRevising(false);
+    }
   }
 
   return (
@@ -294,25 +320,44 @@ export function IngestionStage({
                   )}
                 </div>
 
-                {preset && (
-                  <button
-                    type="button"
-                    onClick={() => extractSingleVendor(v.vendorId)}
-                    disabled={isExtracting}
-                    className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    {isExtracting ? (
-                      <>
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Parsing...
-                      </>
-                    ) : isDone ? (
-                      "Re-run Gemini"
-                    ) : (
-                      "Extract Live"
-                    )}
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {isDone && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviseVendor(v);
+                        setRevisionText(
+                          rfx.datasetId === "packaging"
+                            ? "Per our call, reduce SKU-01 by ₹2.50/box and SKU-03 by ₹1.50/box; all other lines unchanged."
+                            : "Per our BAFO call, reduce SKU-01 by ₹2,500/unit and SKU-09 by ₹500/unit; all other lines unchanged."
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-1 text-[11px] font-medium text-purple-800 hover:bg-purple-100"
+                    >
+                      <GitPullRequest className="h-3 w-3" />
+                      v{(v.revisionVersion ?? 1) + 1} Revise
+                    </button>
+                  )}
+                  {preset && (
+                    <button
+                      type="button"
+                      onClick={() => extractSingleVendor(v.vendorId)}
+                      disabled={isExtracting}
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {isExtracting ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Parsing...
+                        </>
+                      ) : isDone ? (
+                        "Re-run Gemini"
+                      ) : (
+                        "Extract Live"
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           );
@@ -343,6 +388,56 @@ export function IngestionStage({
 
       {/* Source Preview Modal */}
       <SourcePreviewModal vendor={previewVendor} onClose={() => setPreviewVendor(null)} />
+
+      {/* Mid-RFx Revision (v1 -> v2) Modal */}
+      {reviseVendor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Apply Mid-RFx Quote Revision (v{reviseVendor.revisionVersion ?? 1} → v{(reviseVendor.revisionVersion ?? 1) + 1})
+                </h3>
+                <p className="text-xs text-slate-500">{reviseVendor.vendorName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviseVendor(null)}
+                className="rounded p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              Paste a Day-7 follow-up email or BAFO message. Gemini parses only the revised SKUs, merges onto v{reviseVendor.revisionVersion ?? 1}, and logs the price delta in the audit trail.
+            </p>
+            <textarea
+              rows={4}
+              value={revisionText}
+              onChange={(e) => setRevisionText(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs outline-none focus:border-purple-500"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReviseVendor(null)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={submitRevision}
+                disabled={revising || !revisionText.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-purple-800 disabled:opacity-50"
+              >
+                {revising ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                {revising ? "Parsing Revision..." : "Merge Revision via Gemini"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

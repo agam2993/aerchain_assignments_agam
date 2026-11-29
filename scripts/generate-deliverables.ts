@@ -49,8 +49,8 @@ async function generateOnePagePdf(): Promise<void> {
         "Real Gemini extraction (with automatic multi-model fallback) across an off-template 3-tab .xlsx, letterhead .pdf with Page 2 discount/staging footnotes, narrative .docx (27/30 lines), angled -6.2 deg phone .jpg in USD + mixed UOMs, and terse relative email.",
       ],
       [
-        "Normalized Comparison & Provenance",
-        "Every cell lands in standard INR/UOM (Ex-Works vs Landed), tagged Verified/Converted/Assumed/Missing. Clicking any cell opens raw source snippets, conversion math, angled-photo preview, and live human override.",
+        "Conditional Rebate Clawback & Trust Layer",
+        "Every cell lands in standard INR/UOM (Ex-Works vs Landed, optional 10% WACC & 7.5% Customs Duty), tagged Verified/Converted/Assumed/Needs Review/Missing. Detects Spec Drift, >±40% outliers, v1->v2 revisions, and split-award rebate threshold clawbacks.",
       ],
       [
         "Natural-Language Analyst & Exports",
@@ -359,7 +359,7 @@ async function generateDeckPptx(): Promise<void> {
       ],
       ["Single-Vendor Best (Sahyadri IT)", "Rs. 386.42 L", "Rs. 27.08 L (6.55%)", "100% Sahyadri IT; simplest contracting, misses Deccan networking/peripheral prices."],
       ["Quality-Gated Split (Recommended)", "Rs. 380.12 L", "Rs. 33.37 L (8.07%)", "Sahyadri (12 SKUs, 67.7%) + Deccan (15, 27.6%) + Meridian (3, 4.7%). Extra Rs. 6.29L saved."],
-      ["70/30 Resilient Dual-Source", "Rs. 384.46 L", "Rs. 29.04 L (7.02%)", "Dual-sources every SKU across qualified pool; supply resilience costs only Rs. 4.34L."],
+      ["70/30 Resilient Dual-Source", "Rs. 390.88 L (Clawback!)", "Rs. 22.61 L (5.47%)", "Split drops Sahyadri below Rs. 2.0 Cr threshold, forfeiting 4% discount (+Rs. 6.43L clawback)."],
       ["Unconstrained Cheapest (Trap)", "Rs. 357.78 L", "Rs. 55.72 L (13.47%)", "98.9% goes to Apex Global (no India OEM MAF / BIS CRS)—unacceptable compliance risk."],
     ];
     s.addTable(scenRows as PptxGenJS.TableRow[], {

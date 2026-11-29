@@ -35,6 +35,10 @@ import {
 interface Props {
   rfx: RfxDocument;
   vendors: VendorSubmission[];
+  includeWorkingCapital: boolean;
+  includeCustomsDuty: boolean;
+  onToggleWorkingCapital: () => void;
+  onToggleCustomsDuty: () => void;
   onFxRateChange: (newUsdInr: number) => void;
   onCellOverride: (
     vendorId: string,
@@ -80,11 +84,19 @@ function StatusBadge({ cell }: { cell: NormalizedQuoteCell | undefined }) {
 export function ComparisonMatrixStage({
   rfx,
   vendors,
+  includeWorkingCapital,
+  includeCustomsDuty,
+  onToggleWorkingCapital,
+  onToggleCustomsDuty,
   onFxRateChange,
   onCellOverride,
   onContinueToAnalyst,
   onGoToInbox,
 }: Props) {
+  const costFlags = useMemo(
+    () => ({ includeWorkingCapital, includeCustomsDuty }),
+    [includeWorkingCapital, includeCustomsDuty]
+  );
   const [priceBasis, setPriceBasis] = useState<"landed" | "exworks">("landed");
   const [onlyCleared, setOnlyCleared] = useState(false);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
@@ -100,8 +112,8 @@ export function ComparisonMatrixStage({
   );
 
   const metrics = useMemo(
-    () => vendors.map((v) => computeVendorMetrics(v, rfx)),
-    [vendors, rfx]
+    () => vendors.map((v) => computeVendorMetrics(v, rfx, costFlags)),
+    [vendors, rfx, costFlags]
   );
 
   const visibleVendors = useMemo(
@@ -140,7 +152,7 @@ export function ComparisonMatrixStage({
   const openInspector = (vendorId: string, skuId: string) => {
     const v = vendors.find((x) => x.vendorId === vendorId);
     const c = v?.cells[skuId];
-    const current = getEffectiveUnitPrice(c);
+    const current = getEffectiveUnitPrice(c, v, rfx, costFlags);
     setOverrideInput(current != null ? current.toFixed(2) : "");
     setInspected({ vendorId, skuId });
   };
@@ -426,6 +438,30 @@ export function ComparisonMatrixStage({
                   />
                   <span>Assumed / Converted / Missing</span>
                 </label>
+
+                <label
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1"
+                  title="Applies 10% p.a. cost of capital penalty for Net 15 Advance / 50% LC vs Net 45"
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeWorkingCapital}
+                    onChange={onToggleWorkingCapital}
+                  />
+                  <span>Working Capital (10% WACC)</span>
+                </label>
+
+                <label
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1"
+                  title="Adds +7.5% Basic Customs Duty to CIF USD overseas import quotes"
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeCustomsDuty}
+                    onChange={onToggleCustomsDuty}
+                  />
+                  <span>Import Duty (+7.5% BCD)</span>
+                </label>
               </div>
 
               <div className="flex items-center gap-2">
@@ -475,7 +511,7 @@ export function ComparisonMatrixStage({
                       .filter((v) => v.qualityCleared)
                       .map((v) =>
                         priceBasis === "landed"
-                          ? getEffectiveUnitPrice(v.cells[item.id])
+                          ? getEffectiveUnitPrice(v.cells[item.id], v, rfx, costFlags)
                           : getBaseUnitPrice(v.cells[item.id])
                       )
                       .filter((p): p is number => p != null);
@@ -505,7 +541,7 @@ export function ComparisonMatrixStage({
                           const cell = v.cells[item.id];
                           const val =
                             priceBasis === "landed"
-                              ? getEffectiveUnitPrice(cell)
+                              ? getEffectiveUnitPrice(cell, v, rfx, costFlags)
                               : getBaseUnitPrice(cell);
                           const isWinner =
                             v.qualityCleared && val != null && lowestQualified === val;
@@ -528,9 +564,22 @@ export function ComparisonMatrixStage({
                                         : "text-slate-900"
                                   }`}
                                 >
-                                  {val != null ? `₹${val.toFixed(2)}` : "NOT QUOTED"}
+                                  {val != null ? `₹${val.toLocaleString("en-IN")}` : "NOT QUOTED"}
                                 </span>
-                                <StatusBadge cell={cell} />
+                                <div className="flex flex-wrap justify-end gap-1">
+                                  {cell?.specMismatchNote && (
+                                    <span className="rounded bg-rose-100 px-1 py-0.5 text-[9px] font-semibold text-rose-800">
+                                      Spec Drift
+                                    </span>
+                                  )}
+                                  {cell?.outlierVariancePct != null && (
+                                    <span className="rounded bg-orange-100 px-1 py-0.5 text-[9px] font-semibold text-orange-800">
+                                      {cell.outlierVariancePct > 0 ? "+" : ""}
+                                      {cell.outlierVariancePct}%
+                                    </span>
+                                  )}
+                                  <StatusBadge cell={cell} />
+                                </div>
                               </div>
                             </td>
                           );
@@ -669,8 +718,8 @@ export function ComparisonMatrixStage({
                   <div>
                     <div className="text-[11px] text-slate-500">Effective Landed (INR)</div>
                     <div className="font-mono text-sm font-bold text-emerald-700">
-                      {getEffectiveUnitPrice(inspectedCell) != null
-                        ? `₹${getEffectiveUnitPrice(inspectedCell)!.toFixed(2)}`
+                      {getEffectiveUnitPrice(inspectedCell, inspectedVendor, rfx, costFlags) != null
+                        ? `₹${getEffectiveUnitPrice(inspectedCell, inspectedVendor, rfx, costFlags)!.toLocaleString("en-IN")}`
                         : "Missing"}
                     </div>
                   </div>
@@ -692,12 +741,37 @@ export function ComparisonMatrixStage({
                 <blockquote className="mt-1.5 border-l-2 border-orange-400 bg-orange-50/40 px-3 py-2 font-mono text-[11px] text-slate-800">
                   {inspectedCell?.sourceExcerpt ?? "No source snippet available."}
                 </blockquote>
+                {inspectedCell?.specMismatchNote && (
+                  <div className="mt-2 flex items-start gap-1.5 rounded bg-rose-50 p-2 text-[11px] text-rose-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <strong>Spec Drift Detected:</strong> {inspectedCell.specMismatchNote}
+                    </span>
+                  </div>
+                )}
                 {inspectedCell?.ambiguityNote && (
                   <div className="mt-2 flex items-start gap-1.5 rounded bg-amber-50 p-2 text-[11px] text-amber-900">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{inspectedCell.ambiguityNote}</span>
                   </div>
                 )}
+                {inspectedVendor.revisionHistory &&
+                  inspectedVendor.revisionHistory.some((r) => r.skuId === inspectedItem.id) && (
+                    <div className="mt-2 rounded border border-purple-200 bg-purple-50 p-2 text-[11px] text-purple-900">
+                      <strong>Revision Audit Trail:</strong>
+                      {inspectedVendor.revisionHistory
+                        .filter((r) => r.skuId === inspectedItem.id)
+                        .map((r, i) => (
+                          <div key={i}>
+                            v{r.version}:{" "}
+                            {r.oldPriceInr != null
+                              ? `₹${r.oldPriceInr.toLocaleString("en-IN")}`
+                              : "N/A"}{" "}
+                            → ₹{r.newPriceInr.toLocaleString("en-IN")} ({r.note})
+                          </div>
+                        ))}
+                    </div>
+                  )}
 
                 {inspectedVendor.format === "jpg" && inspectedVendor.filePath && (
                   <div className="mt-3">

@@ -34,6 +34,8 @@ export default function HomePage() {
   const [vendors, setVendors] = useState<VendorSubmission[]>(() =>
     buildEmptyVendorSubmissions(ACTIVE_DATASET)
   );
+  const [includeWorkingCapital, setIncludeWorkingCapital] = useState(false);
+  const [includeCustomsDuty, setIncludeCustomsDuty] = useState(false);
 
   const baselineSpend = useMemo(
     () => getBaselineAnnualSpendInr(rfx.lineItems),
@@ -268,6 +270,10 @@ export default function HomePage() {
           <ComparisonMatrixStage
             rfx={rfx}
             vendors={vendors}
+            includeWorkingCapital={includeWorkingCapital}
+            includeCustomsDuty={includeCustomsDuty}
+            onToggleWorkingCapital={() => setIncludeWorkingCapital((p) => !p)}
+            onToggleCustomsDuty={() => setIncludeCustomsDuty((p) => !p)}
             onFxRateChange={handleFxRateChange}
             onCellOverride={handleCellOverride}
             onContinueToAnalyst={() => setStage("analyst")}
@@ -280,6 +286,10 @@ export default function HomePage() {
             key={`analyst-${rfx.id}`}
             rfx={rfx}
             vendors={vendors}
+            includeWorkingCapital={includeWorkingCapital}
+            includeCustomsDuty={includeCustomsDuty}
+            onToggleWorkingCapital={() => setIncludeWorkingCapital((p) => !p)}
+            onToggleCustomsDuty={() => setIncludeCustomsDuty((p) => !p)}
           />
         )}
       </main>
