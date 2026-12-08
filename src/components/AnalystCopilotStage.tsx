@@ -137,7 +137,13 @@ export function AnalystCopilotStage({
       const res = await fetch("/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rfx, vendors, scenarioMode }),
+        body: JSON.stringify({
+          rfx,
+          vendors,
+          scenarioMode,
+          includeWorkingCapital,
+          includeCustomsDuty,
+        }),
       });
       if (!res.ok) throw new Error("Export failed");
       const blob = await res.blob();

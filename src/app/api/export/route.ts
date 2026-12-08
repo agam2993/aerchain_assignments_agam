@@ -17,6 +17,8 @@ export async function POST(req: Request) {
       rfx = defaultRfx,
       vendors = [],
       scenarioMode = "quality_gated_split",
+      includeWorkingCapital = false,
+      includeCustomsDuty = false,
     }: {
       rfx?: RfxDocument;
       vendors?: VendorSubmission[];
@@ -25,10 +27,16 @@ export async function POST(req: Request) {
         | "cheapest_per_line_unconstrained"
         | "quality_gated_split"
         | "resilient_70_30_split";
+      includeWorkingCapital?: boolean;
+      includeCustomsDuty?: boolean;
     } = await req.json();
 
-    const scenario = simulateAwardScenario(vendors, rfx, { mode: scenarioMode });
-    const metrics = vendors.map((v) => computeVendorMetrics(v, rfx));
+    const flags = { includeWorkingCapital, includeCustomsDuty };
+    const scenario = simulateAwardScenario(vendors, rfx, {
+      mode: scenarioMode,
+      ...flags,
+    });
+    const metrics = vendors.map((v) => computeVendorMetrics(v, rfx, flags));
 
     const wb = new ExcelJS.Workbook();
     wb.creator = "Aerchain AI RFx Co-pilot";
@@ -107,7 +115,7 @@ export async function POST(req: Request) {
         item.standardUom,
         item.annualQty,
         item.lastYearRateInr,
-        ...vendors.map((v) => getEffectiveUnitPrice(v.cells[item.id]) ?? "NOT QUOTED"),
+        ...vendors.map((v) => getEffectiveUnitPrice(v.cells[item.id], v, rfx, flags) ?? "NOT QUOTED"),
         a?.selectedVendorName ?? "-",
         a?.effectiveUnitPriceInr ?? 0,
         a?.annualSpendInr ?? 0,
@@ -145,7 +153,7 @@ export async function POST(req: Request) {
           item.id,
           c.rawQuotedText ?? "MISSING",
           c.normalizedUnitPriceInr ?? "",
-          getEffectiveUnitPrice(c) ?? "",
+          getEffectiveUnitPrice(c, v, rfx, flags) ?? "",
           c.overriddenPriceInr != null ? "HUMAN_OVERRIDDEN" : c.status.toUpperCase(),
           c.confidence,
           c.conversionFormula,

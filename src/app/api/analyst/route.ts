@@ -61,7 +61,7 @@ CRITICAL INTEGRITY RULES:
     maxRetries: 2,
     instructions,
     messages: await convertToModelMessages(messages),
-    stopWhen: isStepCount(6),
+    stopWhen: isStepCount(8),
     tools: {
       get_comparison_summary: tool({
         description:
