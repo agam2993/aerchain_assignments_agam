@@ -1,15 +1,10 @@
 import {
-  streamText,
   UIMessage,
   convertToModelMessages,
   tool,
-  createUIMessageStreamResponse,
-  toUIMessageStream,
-  isStepCount,
 } from "ai";
-import { google } from "@ai-sdk/google";
 import { z } from "zod";
-import { CHAT_MODEL } from "@/lib/gemini-runner";
+import { createChatStreamWithFallback } from "@/lib/gemini-runner";
 import { getRfxForDataset } from "@/lib/vendor-presets";
 import { RfxDocument } from "@/lib/types";
 
@@ -58,12 +53,10 @@ BEHAVIOR:
 - When the buyer asks to adjust payment terms, delivery hubs, quality pass threshold, SKU quantities/target prices, add a new SKU line item, or add a quality questionnaire requirement, ALWAYS call the corresponding tool so the live RFx document updates in the UI immediately.
 - Explain clearly what changed and how it impacts the RFx baseline or vendor evaluation.`;
 
-  const result = streamText({
-    model: google(CHAT_MODEL),
-    maxRetries: 2,
+  return createChatStreamWithFallback({
     instructions,
     messages: await convertToModelMessages(messages),
-    stopWhen: isStepCount(5),
+    maxSteps: 5,
     tools: {
       update_rfx_terms: tool({
         description:
@@ -146,9 +139,5 @@ BEHAVIOR:
         }),
       }),
     },
-  });
-
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
   });
 }

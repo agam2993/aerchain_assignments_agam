@@ -1,13 +1,8 @@
 import {
-  streamText,
   UIMessage,
   convertToModelMessages,
   tool,
-  createUIMessageStreamResponse,
-  toUIMessageStream,
-  isStepCount,
 } from "ai";
-import { google } from "@ai-sdk/google";
 import { z } from "zod";
 import {
   computeVendorMetrics,
@@ -16,7 +11,7 @@ import {
   getEffectiveUnitPrice,
   simulateAwardScenario,
 } from "@/lib/deterministic-engine";
-import { CHAT_MODEL } from "@/lib/gemini-runner";
+import { createChatStreamWithFallback } from "@/lib/gemini-runner";
 import { getRfxForDataset } from "@/lib/vendor-presets";
 import { ChartSeriesSpec, RfxDocument, SubCategory, VendorSubmission } from "@/lib/types";
 
@@ -56,12 +51,10 @@ CRITICAL INTEGRITY RULES:
 4. Format currency clearly in Indian notation (₹ Lakhs / ₹ Crore and ₹/unit) and present crisp tables and executive recommendations a VP of Procurement can sign off on.
 5. Current state: ${extractedCount} of ${vendors.length} vendors extracted | Working Capital toggle: ${includeWorkingCapital ? "ON" : "OFF"} | Customs Duty toggle: ${includeCustomsDuty ? "ON" : "OFF"}.`;
 
-  const result = streamText({
-    model: google(CHAT_MODEL),
-    maxRetries: 2,
+  return createChatStreamWithFallback({
     instructions,
     messages: await convertToModelMessages(messages),
-    stopWhen: isStepCount(8),
+    maxSteps: 8,
     tools: {
       get_comparison_summary: tool({
         description:
@@ -254,9 +247,5 @@ CRITICAL INTEGRITY RULES:
         execute: async (spec: ChartSeriesSpec) => spec,
       }),
     },
-  });
-
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
   });
 }
