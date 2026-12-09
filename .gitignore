@@ -24,3 +24,9 @@ Thumbs.db
 
 .vercel
 .env*
+
+
+# Keep submission prep markdown notes local-only
+docs/DEMO_WALKTHROUGH_SCRIPT.md
+docs/FINAL_SUBMISSION_EMAIL.md
+docs/PRODUCT_DECISION_NOTE.md

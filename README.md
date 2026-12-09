@@ -13,5 +13,5 @@ End-to-end AI procurement workspace built for the Aerchain Product Management Ta
 *(Configured via `NEXT_PUBLIC_DEFAULT_DATASET=ithw` or `packaging`.)*
 
 ## Documentation
-- [Product Decision Note](docs/PRODUCT_DECISION_NOTE.md)
-- [Recorded Video Walkthrough Script](docs/DEMO_WALKTHROUGH_SCRIPT.md)
+- [One-Page Product Decision Note (PDF)](docs/Aerchain_One_Page_Decision_Note.pdf)
+- [Walkthrough & Architecture Deck (PPTX)](docs/Aerchain_Kill_The_Quote_Spreadsheet_Deck.pptx)
